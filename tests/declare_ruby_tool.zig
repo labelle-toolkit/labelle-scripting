@@ -47,7 +47,7 @@ fn expectFailure(inputs: []const extract.Input, needles: []const []const u8) !vo
         },
         .failure => |msg| {
             for (needles) |needle| {
-                if (std.mem.indexOf(u8, msg, needle) == null) {
+                if (std.mem.find(u8, msg, needle) == null) {
                     std.debug.print("missing \"{s}\" in failure:\n  {s}\n", .{ needle, msg });
                     return error.TestMissingNeedle;
                 }
@@ -802,8 +802,7 @@ test "the event field cap fails on the declaration line: 33 rejected, 32 passes"
     );
     for (0..32) |i| {
         if (i > 0) try expected.append(testing.allocator, ',');
-        const field = try std.fmt.allocPrint(
-            testing.allocator,
+        const field = try testing.allocator.print(
             "{{\"name\":\"f{d:0>2}\",\"type\":\"i32\",\"default\":0}}",
             .{i},
         );
@@ -853,8 +852,7 @@ test "the view fast path's field cap fails on the declaration line: 33 rejected,
     );
     for (0..32) |i| {
         if (i > 0) try expected.append(testing.allocator, ',');
-        const field = try std.fmt.allocPrint(
-            testing.allocator,
+        const field = try testing.allocator.print(
             "{{\"name\":\"f{d:0>2}\",\"type\":\"i32\",\"default\":0}}",
             .{i},
         );
@@ -876,7 +874,7 @@ test "the view fast path's field cap fails on the declaration line: 33 rejected,
 /// drift pin's source scanner (the packaging pins' technique: read the
 /// shipped sources, not a copy of the value).
 fn scanCapLiteral(src: []const u8, needle: []const u8) !u32 {
-    const at = std.mem.indexOf(u8, src, needle) orelse return error.NeedleNotFound;
+    const at = std.mem.find(u8, src, needle) orelse return error.NeedleNotFound;
     var i = at + needle.len;
     var v: u32 = 0;
     var digits: usize = 0;

@@ -36,7 +36,7 @@ const NAMES = "[\"BatchPos\"]";
 
 fn setPos(id: u64, x: f32, y: f32) void {
     var buf: [64]u8 = undefined;
-    const j = std.fmt.bufPrint(&buf, "{{\"x\":{d},\"y\":{d}}}", .{ x, y }) catch unreachable;
+    const j = std.mem.print(&buf, "{{\"x\":{d},\"y\":{d}}}", .{ x, y }) catch unreachable;
     mock.setComponentDirect(id, "BatchPos", j);
 }
 
@@ -185,7 +185,7 @@ const NAMES_VEL = "[\"BatchVel\"]";
 
 fn setVel(id: u64, vx: f32, vy: f32) void {
     var buf: [64]u8 = undefined;
-    const j = std.fmt.bufPrint(&buf, "{{\"vx\":{d},\"vy\":{d}}}", .{ vx, vy }) catch unreachable;
+    const j = std.mem.print(&buf, "{{\"vx\":{d},\"vy\":{d}}}", .{ vx, vy }) catch unreachable;
     mock.setComponentDirect(id, "BatchVel", j);
 }
 

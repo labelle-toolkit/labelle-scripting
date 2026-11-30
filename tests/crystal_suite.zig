@@ -104,7 +104,7 @@ test "behavior script drives the mock world through init and five ticks" {
     // the script's on_event sees each one during the inbox dispatch.
     var buf: [32]u8 = undefined;
     for (1..6) |n| {
-        const payload = try std.fmt.bufPrint(&buf, "{{\"n\":{d}}}", .{n});
+        const payload = try std.mem.print(&buf, "{{\"n\":{d}}}", .{n});
         mock.hostEmit("tick_started", payload);
         scripting.Controller.tick(.{}, 1.0 / 60.0);
     }
@@ -329,7 +329,7 @@ test "console eval is a documented refusal for native-compiled crystal" {
     // With the VM "running", the refusal names the real limitation…
     const r = scripting.Controller.evalCommand("1+2");
     try expect(!r.ok);
-    try expect(std.mem.indexOf(u8, r.text, "eval not supported for native-compiled languages") != null);
+    try expect(std.mem.find(u8, r.text, "eval not supported for native-compiled languages") != null);
 
     // …and the full studio-command path wraps it into valid response
     // JSON (ok:false + error), so the console degrades gracefully.
@@ -343,7 +343,7 @@ test "console eval is a documented refusal for native-compiled crystal" {
     );
     defer parsed.deinit();
     try expect(!parsed.value.ok);
-    try expect(std.mem.indexOf(u8, parsed.value.@"error", "native-compiled") != null);
+    try expect(std.mem.find(u8, parsed.value.@"error", "native-compiled") != null);
 }
 
 test "registered sources are refused loudly — crystal code arrives compiled, not as text" {

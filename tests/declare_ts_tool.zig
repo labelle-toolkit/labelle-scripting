@@ -44,7 +44,7 @@ fn expectFailure(inputs: []const extract.Input, needles: []const []const u8) !vo
         },
         .failure => |msg| {
             for (needles) |needle| {
-                if (std.mem.indexOf(u8, msg, needle) == null) {
+                if (std.mem.find(u8, msg, needle) == null) {
                     std.debug.print("missing \"{s}\" in failure:\n  {s}\n", .{ needle, msg });
                     return error.TestMissingNeedle;
                 }

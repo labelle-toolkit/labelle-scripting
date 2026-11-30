@@ -109,7 +109,7 @@ test "the labelle script API works sandboxed: the behavior script end to end" {
 
     var buf: [32]u8 = undefined;
     for (1..6) |n| {
-        const payload = try std.fmt.bufPrint(&buf, "{{\"n\":{d}}}", .{n});
+        const payload = try std.mem.print(&buf, "{{\"n\":{d}}}", .{n});
         mock.hostEmit("tick_started", payload);
         scripting.Controller.tick(.{}, 1.0 / 60.0);
     }

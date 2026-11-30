@@ -46,7 +46,7 @@ fn expectFailureWithOptions(
         },
         .failure => |msg| {
             for (needles) |needle| {
-                if (std.mem.indexOf(u8, msg, needle) == null) {
+                if (std.mem.find(u8, msg, needle) == null) {
                     std.debug.print("missing \"{s}\" in failure:\n  {s}\n", .{ needle, msg });
                     return error.TestMissingNeedle;
                 }
@@ -236,8 +236,7 @@ test "unknown globals cannot be laundered through boolean expressions" {
     // compatible with unused runtime bindings.
     const expressions = [_][]const u8{ "MISSING_LEVEL and 3", "MISSING_LEVEL or 3" };
     for (expressions) |expression| {
-        const source = try std.fmt.allocPrint(
-            testing.allocator,
+        const source = try testing.allocator.print(
             "local Controls = labelle.component(\"Controls\", {{ level = {s} }})",
             .{expression},
         );
@@ -252,7 +251,7 @@ test "unknown globals cannot be laundered through boolean expressions" {
                 std.debug.print("expected strict mode failure, got schema:\n  {s}\n", .{json});
                 return error.TestExpectedFailure;
             },
-            .failure => |msg| try expect(std.mem.indexOf(u8, msg, "unknown global 'MISSING_LEVEL'") != null),
+            .failure => |msg| try expect(std.mem.find(u8, msg, "unknown global 'MISSING_LEVEL'") != null),
         }
     }
 }
@@ -282,8 +281,7 @@ test "unknown globals preserve the right-hand operand and length diagnostics" {
         "#MISSING",
     };
     for (expressions) |expression| {
-        const source = try std.fmt.allocPrint(
-            testing.allocator,
+        const source = try testing.allocator.print(
             "labelle.component(\"Controls\", {{ level = {s} }})",
             .{expression},
         );
@@ -299,8 +297,8 @@ test "unknown globals preserve the right-hand operand and length diagnostics" {
                 return error.TestExpectedFailure;
             },
             .failure => |msg| {
-                try expect(std.mem.indexOf(u8, msg, "unknown global 'MISSING'") != null);
-                try expect(std.mem.indexOf(u8, msg, "read") != null);
+                try expect(std.mem.find(u8, msg, "unknown global 'MISSING'") != null);
+                try expect(std.mem.find(u8, msg, "read") != null);
             },
         }
     }
@@ -340,7 +338,7 @@ test "strict declaration mode is opt-in for lossy boolean taint" {
             std.debug.print("expected strict mode failure, got schema:\n  {s}\n", .{json});
             return error.TestExpectedFailure;
         },
-        .failure => |msg| try expect(std.mem.indexOf(u8, msg, "unknown global 'MISSING'") != null),
+        .failure => |msg| try expect(std.mem.find(u8, msg, "unknown global 'MISSING'") != null),
     }
 }
 
@@ -355,7 +353,7 @@ test "strict declaration mode rejects reads with file line and name" {
             std.debug.print("expected strict final-read failure, got schema:\n  {s}\n", .{json});
             return error.TestExpectedFailure;
         },
-        .failure => |msg| try expect(std.mem.indexOf(u8, msg, "unknown global 'MISSING'") != null),
+        .failure => |msg| try expect(std.mem.find(u8, msg, "unknown global 'MISSING'") != null),
     }
 
     try expectFailureWithOptions(
@@ -687,8 +685,7 @@ test "the event field cap fails on the declaration line: 33 rejected, 32 passes"
     );
     for (0..32) |i| {
         if (i > 0) try expected.append(testing.allocator, ',');
-        const field = try std.fmt.allocPrint(
-            testing.allocator,
+        const field = try testing.allocator.print(
             "{{\"name\":\"f{d:0>2}\",\"type\":\"i32\",\"default\":0}}",
             .{i},
         );

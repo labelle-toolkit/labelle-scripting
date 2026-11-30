@@ -44,14 +44,14 @@ test "drift pin: the compiled rust fixtures carry the golden's declarations verb
     // technique — containment tolerates each fixture's file header comment; the
     // ABSENCE of `use crate::labelle` lines is what proves the tool injects
     // them).
-    if (std.mem.indexOf(u8, components_src, cross.rust_components_source) == null) {
+    if (std.mem.find(u8, components_src, cross.rust_components_source) == null) {
         std.debug.print(
             "the golden's rust_components_source is not present verbatim in tools/declare-rs/testdata/components.rs\n",
             .{},
         );
         return error.RustFixtureDrifted;
     }
-    if (std.mem.indexOf(u8, events_src, cross.rust_events_source) == null) {
+    if (std.mem.find(u8, events_src, cross.rust_events_source) == null) {
         std.debug.print(
             "the golden's rust_events_source is not present verbatim in tools/declare-rs/testdata/events.rs\n",
             .{},
