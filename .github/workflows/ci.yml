@@ -20,7 +20,7 @@ jobs:
       - name: Setup Zig
         uses: mlugg/setup-zig@v2
         with:
-          version: 0.16.0
+          version: 0.17.1
 
       # The rust sub-module's suite (labelle-engine#741): `zig build test`
       # cargo-builds tests/rust's staticlib (zero crate deps, --locked, no
@@ -189,7 +189,7 @@ jobs:
 
       - uses: mlugg/setup-zig@v2
         with:
-          version: 0.16.0
+          version: 0.17.1
 
       - name: Download the pinned labelle-assembler release binary
         run: |
@@ -533,7 +533,7 @@ jobs:
 
       - uses: mlugg/setup-zig@v2
         with:
-          version: 0.16.0
+          version: 0.17.1
 
       # The generated game's build SHELLS OUT to cargo (the plugin's
       # declared `.language_builds` step) — the toolchain must exist
@@ -917,7 +917,7 @@ jobs:
 
       - uses: mlugg/setup-zig@v2
         with:
-          version: 0.16.0
+          version: 0.17.1
 
       # The toolchain must exist before GENERATE, not just the build:
       # resolving the entry's {crystal_env:CRYSTAL_LIBRARY_PATH} runs
@@ -1330,7 +1330,7 @@ jobs:
 
       - uses: mlugg/setup-zig@v2
         with:
-          version: 0.16.0
+          version: 0.17.1
 
       # The generated game's build SHELLS OUT to `go build` (the plugin's
       # declared `.language_builds` step) — the toolchain must exist before
@@ -1554,7 +1554,7 @@ jobs:
 
       - uses: mlugg/setup-zig@v2
         with:
-          version: 0.16.0
+          version: 0.17.1
 
       # The .NET SDK must exist before GENERATE, not just the build: the
       # declare phase runs labelle-declare-csharp (a `dotnet build` probe) at
@@ -1807,7 +1807,7 @@ jobs:
 
       - uses: mlugg/setup-zig@v2
         with:
-          version: 0.16.0
+          version: 0.17.1
 
       - name: Download the pinned labelle-assembler release binary
         run: |
@@ -2247,7 +2247,7 @@ jobs:
 
       - uses: mlugg/setup-zig@v2
         with:
-          version: 0.16.0
+          version: 0.17.1
 
       - name: Download the pinned labelle-assembler release binary
         run: |
