@@ -43,7 +43,7 @@ test "behavior script drives the mock world through init and five ticks" {
     // the script's labelle.on handler sees each one during inbox dispatch.
     var buf: [32]u8 = undefined;
     for (1..6) |n| {
-        const payload = try std.fmt.bufPrint(&buf, "{{\"n\":{d}}}", .{n});
+        const payload = try std.mem.print(&buf, "{{\"n\":{d}}}", .{n});
         mock.hostEmit("tick_started", payload);
         scripting.Controller.tick(.{}, 1.0 / 60.0);
     }
@@ -504,7 +504,7 @@ test "event payloads larger than the initial scratch deliver intact; scratch set
     // right-sized, the real read consumes the entry whole. A truncation
     // or corruption trips the handler's asserts (isolated + logged) and
     // the count below stalls.
-    const payload = "{\"data\":\"" ++ ("y" ** 5000) ++ "\"}";
+    const payload = "{\"data\":\"" ++ &@as([5000]u8, @splat('y')) ++ "\"}";
     mock.hostEmit("blob__event", payload);
     scripting.Controller.tick(.{}, 0.016);
     try expectComponent(1, "Blob", "{\"count\":1,\"len\":5000}");
@@ -656,14 +656,14 @@ test "console eval errors carry the traceback and never kill the VM or the tick"
 
     const err = scripting.Controller.evalCommand("error(\"console boom\")");
     try expect(!err.ok);
-    try expect(std.mem.indexOf(u8, err.text, "console boom") != null);
-    try expect(std.mem.indexOf(u8, err.text, "console:1") != null);
-    try expect(std.mem.indexOf(u8, err.text, "stack traceback:") != null);
+    try expect(std.mem.find(u8, err.text, "console boom") != null);
+    try expect(std.mem.find(u8, err.text, "console:1") != null);
+    try expect(std.mem.find(u8, err.text, "stack traceback:") != null);
 
     // Compile errors surface the same way (location included)...
     const bad = scripting.Controller.evalCommand("function (");
     try expect(!bad.ok);
-    try expect(std.mem.indexOf(u8, bad.text, "console:1") != null);
+    try expect(std.mem.find(u8, bad.text, "console:1") != null);
 
     // ...the VM survived: the next eval works...
     const again = scripting.Controller.evalCommand("1+1");
@@ -1262,10 +1262,10 @@ test "bulk v1.3: an unrepresentable packed value falls back to JSON end-to-end" 
     // the fallback. Order-assert instead of byte-assert: the encoder's
     // 1e30 rendering is not part of this pin.
     const json = mock.componentJson(1, "Stats") orelse return error.TestExpectedComponent;
-    const ia = std.mem.indexOf(u8, json, "\"alive\"") orelse return error.TestExpectedKey;
-    const ip = std.mem.indexOf(u8, json, "\"power\"") orelse return error.TestExpectedKey;
-    const isc = std.mem.indexOf(u8, json, "\"score\"") orelse return error.TestExpectedKey;
-    const isd = std.mem.indexOf(u8, json, "\"seed\"") orelse return error.TestExpectedKey;
+    const ia = std.mem.find(u8, json, "\"alive\"") orelse return error.TestExpectedKey;
+    const ip = std.mem.find(u8, json, "\"power\"") orelse return error.TestExpectedKey;
+    const isc = std.mem.find(u8, json, "\"score\"") orelse return error.TestExpectedKey;
+    const isd = std.mem.find(u8, json, "\"seed\"") orelse return error.TestExpectedKey;
     try expect(ia < ip and ip < isc and isc < isd);
 }
 
@@ -1411,8 +1411,8 @@ test "bulk v1.3 (#45 review): overflow floats ride the f64 tag (no throw); non-p
     try expect(mock.logsContain("overflow set:true"));
     try expect(mock.logsContain("widget set:true"));
     const j = mock.componentJson(2, "Widget") orelse return error.TestExpectedComponent;
-    try expect(std.mem.indexOf(u8, j, "\"a\":0.1") != null);
-    try expect(std.mem.indexOf(u8, j, "\"n\":7") != null);
+    try expect(std.mem.find(u8, j, "\"a\":0.1") != null);
+    try expect(std.mem.find(u8, j, "\"n\":7") != null);
 }
 
 test "bulk stage 3 (#45): batch_set refuses finite elements beyond ±f32 max before any write" {

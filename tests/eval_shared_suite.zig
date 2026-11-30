@@ -22,6 +22,14 @@ const expectEqualStrings = std.testing.expectEqualStrings;
 /// The response shape the studio console reads back.
 const Response = struct { ok: bool, value: []const u8 = "", @"error": []const u8 = "" };
 
+/// `s` repeated `n` times (Zig 0.17 removed the `**` array-repeat operator;
+/// `@splat` only covers single-element repeats).
+fn repeat(comptime s: []const u8, comptime n: usize) [s.len * n]u8 {
+    var out: [s.len * n]u8 = undefined;
+    for (0..n) |i| @memcpy(out[i * s.len ..][0..s.len], s);
+    return out;
+}
+
 fn parseResponse(json: []const u8) !std.json.Parsed(Response) {
     return std.json.parseFromSlice(Response, std.testing.allocator, json, .{});
 }
@@ -56,8 +64,8 @@ test "buildResponse: escapes quotes, backslashes and control bytes" {
 
 test "buildResponse: truncates at the buffer with a marker and stays valid JSON" {
     var buf: [64]u8 = undefined;
-    const long = "x" ** 200;
-    const got = eval.buildResponse(true, long, &buf);
+    const long: [200]u8 = @splat('x');
+    const got = eval.buildResponse(true, &long, &buf);
     try expect(got.len <= buf.len);
     const parsed = try parseResponse(got);
     defer parsed.deinit();
@@ -85,7 +93,7 @@ test "buildResponse: a truncated escape sequence is dropped whole" {
 test "buildResponse: never splits a multi-byte codepoint at the cut" {
     // 2-byte codepoints ("é") across every nearby buffer size: whatever
     // the cut position, the value must stay valid UTF-8 and valid JSON.
-    const text = "é" ** 100;
+    const text: []const u8 = &comptime repeat("é", 100);
     var i: usize = 32;
     while (i <= 48) : (i += 1) {
         const buf = std.testing.allocator.alloc(u8, i) catch unreachable;
@@ -120,7 +128,7 @@ test "buildResponse: invalid UTF-8 bytes become U+FFFD; valid sequences survive"
 test "buildResponse: replacement chars compose with truncation at any buffer size" {
     // Alternating ASCII + invalid byte: whatever the cut position, the
     // response must stay valid UTF-8 and valid JSON, marker included.
-    const text = "x\xff" ** 40;
+    const text: []const u8 = &comptime repeat("x\xff", 40);
     var i: usize = 32;
     while (i <= 56) : (i += 1) {
         const buf = std.testing.allocator.alloc(u8, i) catch unreachable;
@@ -216,7 +224,7 @@ test "handleEvalCommand: responds ok:false when the VM is not running" {
     const parsed = try parseResponse(response);
     defer parsed.deinit();
     try expect(!parsed.value.ok);
-    try expect(std.mem.indexOf(u8, parsed.value.@"error", "not running") != null);
+    try expect(std.mem.find(u8, parsed.value.@"error", "not running") != null);
 }
 
 test "handleEvalCommand: responds ok:false on malformed params" {
@@ -227,7 +235,7 @@ test "handleEvalCommand: responds ok:false on malformed params" {
     const parsed = try parseResponse(response);
     defer parsed.deinit();
     try expect(!parsed.value.ok);
-    try expect(std.mem.indexOf(u8, parsed.value.@"error", "invalid eval params") != null);
+    try expect(std.mem.find(u8, parsed.value.@"error", "invalid eval params") != null);
 }
 
 // ── packaging consistency ────────────────────────────────────────────
@@ -240,6 +248,11 @@ test "packaging: build.zig.zon ships every directory plugin.labelle references" 
     // console hook silently never wires. Parse both files (embedded via
     // build.zig anonymous imports) and cross-check.
     const gpa = std.testing.allocator;
+    // Parse results live in an arena (Zig 0.17's std.zon.parse); the
+    // diagnostics are arena-owned too and only initialized on a parse call.
+    var zon_arena: std.heap.ArenaAllocator = .init(gpa);
+    defer zon_arena.deinit();
+    var zon_diag: std.zon.parse.Diagnostics = undefined;
 
     const PluginManifest = struct {
         packs: []const []const u8 = &.{},
@@ -250,25 +263,23 @@ test "packaging: build.zig.zon ships every directory plugin.labelle references" 
         } = &.{},
     };
     const plugin_src: [:0]const u8 = @embedFile("plugin_labelle_src");
-    const pm = try std.zon.parse.fromSliceAlloc(
-        PluginManifest,
-        gpa,
-        plugin_src,
-        null,
-        .{ .ignore_unknown_fields = true },
-    );
-    defer std.zon.parse.free(gpa, pm);
+    const pm = try std.zon.parse.fromSlice(PluginManifest, .{
+        .gpa = gpa,
+        .arena = zon_arena.allocator(),
+        .source = plugin_src,
+        .diagnostics = &zon_diag,
+        .ignore_unknown_fields = true,
+    });
 
     const BuildZon = struct { paths: []const []const u8 = &.{} };
     const zon_src: [:0]const u8 = @embedFile("build_zig_zon_src");
-    const bz = try std.zon.parse.fromSliceAlloc(
-        BuildZon,
-        gpa,
-        zon_src,
-        null,
-        .{ .ignore_unknown_fields = true },
-    );
-    defer std.zon.parse.free(gpa, bz);
+    const bz = try std.zon.parse.fromSlice(BuildZon, .{
+        .gpa = gpa,
+        .arena = zon_arena.allocator(),
+        .source = zon_src,
+        .diagnostics = &zon_diag,
+        .ignore_unknown_fields = true,
+    });
 
     const ships = struct {
         fn dir(paths: []const []const u8, name: []const u8) bool {
@@ -298,9 +309,9 @@ test "packaging: build.zig.zon ships every directory plugin.labelle references" 
     {
         var found_package_refs: usize = 0;
         var search: []const u8 = plugin_src;
-        while (std.mem.indexOf(u8, search, "{package}/")) |at| {
+        while (std.mem.find(u8, search, "{package}/")) |at| {
             const rest = search[at + "{package}/".len ..];
-            const seg_end = std.mem.indexOfAny(u8, rest, "/\"") orelse rest.len;
+            const seg_end = std.mem.findAny(u8, rest, "/\"") orelse rest.len;
             try expect(ships(bz.paths, rest[0..seg_end]));
             found_package_refs += 1;
             search = rest;
@@ -328,7 +339,7 @@ test "pack hook shim parses, AstGen-compiles and keeps its wired names" {
     // expectAstGenOk precedent).
     const src = @embedFile("console_eval_shim_src");
     const gpa = std.testing.allocator;
-    var ast = try std.zig.Ast.parse(gpa, src, .zig);
+    var ast = try std.zig.Ast.parse(gpa, src, .{ .mode = .zig });
     defer ast.deinit(gpa);
     try expectEqual(@as(usize, 0), ast.errors.len);
     var zir = try std.zig.AstGen.generate(gpa, ast);
@@ -339,8 +350,8 @@ test "pack hook shim parses, AstGen-compiles and keeps its wired names" {
     // be the Pascal form of the file stem (`console_eval.zig` →
     // `ConsoleEval`, what the generated GameHooks tuple references) and
     // the handler must subscribe the exact engine event tag.
-    try expect(std.mem.indexOf(u8, src, "pub const ConsoleEval = struct") != null);
-    try expect(std.mem.indexOf(u8, src, "pub fn engine__editor_plugin_command(") != null);
+    try expect(std.mem.find(u8, src, "pub const ConsoleEval = struct") != null);
+    try expect(std.mem.find(u8, src, "pub fn engine__editor_plugin_command(") != null);
 }
 
 test "packaging: the language schema vocabulary IS build.zig's Language enum" {
@@ -353,6 +364,11 @@ test "packaging: the language schema vocabulary IS build.zig's Language enum" {
     // instead of surfacing as a consumer's generate-time vocabulary
     // error.
     const gpa = std.testing.allocator;
+    // Parse results live in an arena (Zig 0.17's std.zon.parse); the
+    // diagnostics are arena-owned too and only initialized on a parse call.
+    var zon_arena: std.heap.ArenaAllocator = .init(gpa);
+    defer zon_arena.deinit();
+    var zon_diag: std.zon.parse.Diagnostics = undefined;
 
     const Manifest = struct {
         params_schema: []const struct {
@@ -363,16 +379,15 @@ test "packaging: the language schema vocabulary IS build.zig's Language enum" {
         } = &.{},
     };
     const plugin_src: [:0]const u8 = @embedFile("plugin_labelle_src");
-    const pm = try std.zon.parse.fromSliceAlloc(
-        Manifest,
-        gpa,
-        plugin_src,
-        null,
-        .{ .ignore_unknown_fields = true },
-    );
-    defer std.zon.parse.free(gpa, pm);
+    const pm = try std.zon.parse.fromSlice(Manifest, .{
+        .gpa = gpa,
+        .arena = zon_arena.allocator(),
+        .source = plugin_src,
+        .diagnostics = &zon_diag,
+        .ignore_unknown_fields = true,
+    });
 
-    const lang_fields = @typeInfo(@TypeOf(scripting.language)).@"enum".fields;
+    const lang_names = @typeInfo(@TypeOf(scripting.language)).@"enum".field_names;
     var found = false;
     for (pm.params_schema) |entry| {
         if (!std.mem.eql(u8, entry.name, "language")) continue;
@@ -380,11 +395,11 @@ test "packaging: the language schema vocabulary IS build.zig's Language enum" {
         try expect(entry.type == .@"enum");
         try expect(entry.required);
         // Set equality: same count + every enum tag present in the vocab.
-        try expectEqual(lang_fields.len, entry.values.len);
-        inline for (lang_fields) |lf| {
+        try expectEqual(lang_names.len, entry.values.len);
+        inline for (lang_names) |lang_name| {
             var present = false;
             for (entry.values) |v| {
-                if (std.mem.eql(u8, v, lf.name)) present = true;
+                if (std.mem.eql(u8, v, lang_name)) present = true;
             }
             try expect(present);
         }

@@ -318,7 +318,7 @@ const ScalarVal = union(enum) { f: f64, i: i64, u: u64, b: bool };
 /// for `"name":` and return the raw value token.
 fn jsonFieldToken(json: []const u8, name: []const u8) ?[]const u8 {
     var search: usize = 0;
-    while (std.mem.indexOfPos(u8, json, search, name)) |at| {
+    while (std.mem.findPos(u8, json, search, name)) |at| {
         search = at + 1;
         // Must be a quoted key followed by ':'.
         if (at < 1 or json[at - 1] != '"') continue;
@@ -341,7 +341,7 @@ fn jsonScalar(json: []const u8, name: []const u8) ?ScalarVal {
     if (tok.len == 0) return null;
     if (std.mem.eql(u8, tok, "true")) return .{ .b = true };
     if (std.mem.eql(u8, tok, "false")) return .{ .b = false };
-    const fractional = std.mem.indexOfAny(u8, tok, ".eE") != null;
+    const fractional = std.mem.findAny(u8, tok, ".eE") != null;
     if (!fractional) {
         if (tok[0] == '-') {
             if (std.fmt.parseInt(i64, tok, 10) catch null) |v| return .{ .i = v };
@@ -610,7 +610,7 @@ pub const batch_int_refused: usize = std.math.maxInt(usize) - 1;
 
 /// Tokenize a batch/query names array (the mock's forgiving parse).
 fn parseNames(input: []const u8, storage: *[8][]const u8) ?[]const []const u8 {
-    if (std.mem.indexOfScalar(u8, input, '[') == null) return null;
+    if (std.mem.findScalar(u8, input, '[') == null) return null;
     var n: usize = 0;
     var it = std.mem.tokenizeAny(u8, input, "[]\", \t");
     while (it.next()) |tok| {
@@ -868,7 +868,7 @@ export fn labelle_query(
     out_cap: usize,
 ) usize {
     const input = names_json[0..names_json_len];
-    if (std.mem.indexOfScalar(u8, input, '[') == null) return 0; // malformed
+    if (std.mem.findScalar(u8, input, '[') == null) return 0; // malformed
     // Component names are identifiers, so tokenizing on JSON punctuation
     // is a faithful-enough parse for a mock.
     var names: [8][]const u8 = undefined;
@@ -1075,7 +1075,7 @@ pub fn aliveCount() usize {
 /// "<name> <json>".)
 pub fn eventsContain(needle: []const u8) bool {
     for (world.events[0..world.event_count]) |*ev| {
-        if (std.mem.indexOf(u8, ev.slice(), needle) != null) return true;
+        if (std.mem.find(u8, ev.slice(), needle) != null) return true;
     }
     return false;
 }
@@ -1084,7 +1084,7 @@ pub fn eventsContain(needle: []const u8) bool {
 /// (tracebacks, chunk names) go through this.
 pub fn logsContain(needle: []const u8) bool {
     for (world.logs[0..world.log_count]) |*l| {
-        if (std.mem.indexOf(u8, l.buf[0..l.len], needle) != null) return true;
+        if (std.mem.find(u8, l.buf[0..l.len], needle) != null) return true;
     }
     return false;
 }
@@ -1093,7 +1093,7 @@ pub fn logsContain(needle: []const u8) bool {
 /// assertions (controller setup/teardown sequences) go through this.
 pub fn logIndexOf(needle: []const u8) ?usize {
     for (world.logs[0..world.log_count], 0..) |*l, i| {
-        if (std.mem.indexOf(u8, l.buf[0..l.len], needle) != null) return i;
+        if (std.mem.find(u8, l.buf[0..l.len], needle) != null) return i;
     }
     return null;
 }
@@ -1103,7 +1103,7 @@ pub fn logIndexOf(needle: []const u8) ?usize {
 pub fn logCount(needle: []const u8) usize {
     var n: usize = 0;
     for (world.logs[0..world.log_count]) |*l| {
-        if (std.mem.indexOf(u8, l.buf[0..l.len], needle) != null) n += 1;
+        if (std.mem.find(u8, l.buf[0..l.len], needle) != null) n += 1;
     }
     return n;
 }

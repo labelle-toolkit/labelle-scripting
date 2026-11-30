@@ -45,14 +45,14 @@ test "drift pin: the compiled crystal fixtures carry the golden's declarations v
     // drift-pin technique — containment tolerates each fixture's file header
     // comment; the ABSENCE of a `require "./labelle"` line is what proves the
     // tool injects it).
-    if (std.mem.indexOf(u8, components_src, cross.crystal_components_source) == null) {
+    if (std.mem.find(u8, components_src, cross.crystal_components_source) == null) {
         std.debug.print(
             "the golden's crystal_components_source is not present verbatim in tools/declare-crystal/testdata/components.cr\n",
             .{},
         );
         return error.CrystalFixtureDrifted;
     }
-    if (std.mem.indexOf(u8, events_src, cross.crystal_events_source) == null) {
+    if (std.mem.find(u8, events_src, cross.crystal_events_source) == null) {
         std.debug.print(
             "the golden's crystal_events_source is not present verbatim in tools/declare-crystal/testdata/events.cr\n",
             .{},

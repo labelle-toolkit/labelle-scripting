@@ -122,11 +122,11 @@ pub fn run(
     );
     for (inputs, 0..) |input, i| {
         var namebuf: [32]u8 = undefined;
-        const mod_name = std.fmt.bufPrint(&namebuf, "decl_{d:0>4}", .{i}) catch return error.OutOfMemory;
+        const mod_name = std.mem.print(&namebuf, "decl_{d:0>4}", .{i}) catch return error.OutOfMemory;
 
-        const file_name = std.fmt.allocPrint(allocator, "{s}.cr", .{mod_name}) catch return error.OutOfMemory;
+        const file_name = allocator.print("{s}.cr", .{mod_name}) catch return error.OutOfMemory;
         defer allocator.free(file_name);
-        const staged = std.fmt.allocPrint(allocator, "{s}{s}", .{ injected_prelude, input.source }) catch return error.OutOfMemory;
+        const staged = allocator.print("{s}{s}", .{ injected_prelude, input.source }) catch return error.OutOfMemory;
         defer allocator.free(staged);
         writeUnder(cwd, io, allocator, probe_dir, file_name, staged) catch return error.ProbeStage;
 
@@ -155,14 +155,13 @@ pub fn run(
     // build would expand the macros to nothing.
     const main_path = std.fs.path.join(allocator, &.{ probe_dir, "main.cr" }) catch return error.OutOfMemory;
     defer allocator.free(main_path);
-    const exe_name = "labelle-declare-crystal-probe" ++ if (@import("builtin").os.tag == .windows) ".exe" else "";
+    const exe_name = "labelle-declare-crystal-probe" ++ if (@import("builtin").target.os.tag == .windows) ".exe" else "";
     const probe_bin = std.fs.path.join(allocator, &.{ cache_dir, exe_name }) catch return error.OutOfMemory;
     defer allocator.free(probe_bin);
     const build_argv = [_][]const u8{
-        "crystal", "build",
-        "-Ddeclare",
-        main_path,
-        "-o",      probe_bin,
+        "crystal",   "build",
+        "-Ddeclare", main_path,
+        "-o",        probe_bin,
     };
     const build_res = std.process.run(allocator, io, .{
         .argv = &build_argv,
@@ -173,8 +172,7 @@ pub fn run(
     if (build_res.term != .exited or build_res.term.exited != 0) {
         // Surface crystal's own diagnostics — they carry the staged
         // decl_NNNN.cr:line location (the game file's content).
-        const msg = std.fmt.allocPrint(
-            allocator,
+        const msg = allocator.print(
             "labelle-declare-crystal: crystal build failed:\n{s}",
             .{build_res.stderr},
         ) catch return error.OutOfMemory;
@@ -189,8 +187,7 @@ pub fn run(
     defer allocator.free(run_res.stdout);
     defer allocator.free(run_res.stderr);
     if (run_res.term != .exited or run_res.term.exited != 0) {
-        const msg = std.fmt.allocPrint(
-            allocator,
+        const msg = allocator.print(
             "labelle-declare-crystal: probe run failed:\n{s}",
             .{run_res.stderr},
         ) catch return error.OutOfMemory;

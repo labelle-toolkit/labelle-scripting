@@ -122,15 +122,15 @@ pub fn run(
     try compile_items.appendSlice(allocator, "    <Compile Include=\"Declare.cs\" />\n");
     for (inputs, 0..) |input, i| {
         var namebuf: [32]u8 = undefined;
-        const file_name = std.fmt.bufPrint(&namebuf, "decl_{d:0>4}.cs", .{i}) catch return error.OutOfMemory;
+        const file_name = std.mem.print(&namebuf, "decl_{d:0>4}.cs", .{i}) catch return error.OutOfMemory;
         writeUnder(cwd, io, allocator, probe_dir, file_name, input.source) catch return error.ProbeStage;
-        const item = std.fmt.allocPrint(allocator, "    <Compile Include=\"{s}\" />\n", .{file_name}) catch return error.OutOfMemory;
+        const item = allocator.print("    <Compile Include=\"{s}\" />\n", .{file_name}) catch return error.OutOfMemory;
         defer allocator.free(item);
         try compile_items.appendSlice(allocator, item);
     }
     try compile_items.appendSlice(allocator, "    <Compile Include=\"Program.cs\" />\n");
 
-    const csproj = std.fmt.allocPrint(allocator,
+    const csproj = allocator.print(
         \\<Project Sdk="Microsoft.NET.Sdk">
         \\  <PropertyGroup>
         \\    <OutputType>Exe</OutputType>
@@ -174,8 +174,7 @@ pub fn run(
     if (build_res.term != .exited or build_res.term.exited != 0) {
         // Surface dotnet's diagnostics — MSBuild prints errors to stdout, so
         // include both streams; they carry the staged decl_NNNN.cs:line.
-        const msg = std.fmt.allocPrint(
-            allocator,
+        const msg = allocator.print(
             "labelle-declare-csharp: dotnet build failed:\n{s}\n{s}",
             .{ build_res.stdout, build_res.stderr },
         ) catch return error.OutOfMemory;
@@ -184,7 +183,7 @@ pub fn run(
 
     // Run the built assembly; its stdout is the schema JSON (no trailing
     // newline — Program.cs uses Write, not WriteLine).
-    const dll_path = std.fmt.allocPrint(allocator, "{s}/{s}.dll", .{ bin_dir, probe_assembly }) catch return error.OutOfMemory;
+    const dll_path = allocator.print("{s}/{s}.dll", .{ bin_dir, probe_assembly }) catch return error.OutOfMemory;
     defer allocator.free(dll_path);
     const run_res = std.process.run(allocator, io, .{
         .argv = &.{ "dotnet", dll_path },
@@ -193,8 +192,7 @@ pub fn run(
     defer allocator.free(run_res.stdout);
     defer allocator.free(run_res.stderr);
     if (run_res.term != .exited or run_res.term.exited != 0) {
-        const msg = std.fmt.allocPrint(
-            allocator,
+        const msg = allocator.print(
             "labelle-declare-csharp: probe run failed:\n{s}",
             .{run_res.stderr},
         ) catch return error.OutOfMemory;

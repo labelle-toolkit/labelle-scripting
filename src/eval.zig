@@ -174,7 +174,7 @@ pub fn buildResponse(ok: bool, text: []const u8, buf: []u8) []const u8 {
             0x0C => "\\f",
             else => blk: {
                 if (b < 0x20) {
-                    break :blk std.fmt.bufPrint(&ubuf, "\\u{x:0>4}", .{b}) catch unreachable;
+                    break :blk std.mem.print(&ubuf, "\\u{x:0>4}", .{b}) catch unreachable;
                 }
                 if (b < 0x80) break :blk text[i .. i + 1];
                 // Multi-byte lead (or a stray byte pretending to be one):

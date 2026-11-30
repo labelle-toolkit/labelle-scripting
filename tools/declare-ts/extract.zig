@@ -198,7 +198,7 @@ pub fn run(allocator: std.mem.Allocator, inputs: []const Input) Error!Outcome {
     // Install the declare prelude as a global chunk (its explicit
     // `globalThis.*` exports must land where module scripts see them).
     {
-        const src = try allocator.dupeZ(u8, prelude_source);
+        const src = try allocator.dupeSentinel(u8, prelude_source, 0);
         defer allocator.free(src);
         const ret = c.JS_Eval(ctx, src.ptr, prelude_source.len, "labelle/declare_prelude.js", c.EVAL_TYPE_GLOBAL);
         defer c.JS_FreeValue(ctx, ret);
@@ -226,7 +226,7 @@ fn runModule(
     // __declare_begin twin).
     setDeclareFile(ctx, input.path);
 
-    const src = try allocator.dupeZ(u8, input.source);
+    const src = try allocator.dupeSentinel(u8, input.source, 0);
     defer allocator.free(src);
 
     var namebuf: [512]u8 = undefined;
@@ -257,8 +257,7 @@ fn runModule(
         c.PROMISE_PENDING => {
             // Top-level await: a declaration file that never finishes
             // evaluating cannot be extracted. Refuse deterministically.
-            return try std.fmt.allocPrint(
-                allocator,
+            return try allocator.print(
                 "labelle-declare-ts: {s}: top-level await is not supported in a declaration file",
                 .{input.path},
             );
@@ -310,7 +309,7 @@ fn quote(out: *std.ArrayList(u8), allocator: std.mem.Allocator, s: []const u8) E
             else => {
                 if (b < 0x20 or b == 0x7f) {
                     var buf: [8]u8 = undefined;
-                    const hex = std.fmt.bufPrint(&buf, "\\u{x:0>4}", .{b}) catch unreachable;
+                    const hex = std.mem.print(&buf, "\\u{x:0>4}", .{b}) catch unreachable;
                     try out.appendSlice(allocator, hex);
                 } else {
                     try out.append(allocator, b);
@@ -350,7 +349,7 @@ fn appendNumberValue(out: *std.ArrayList(u8), allocator: std.mem.Allocator, ctx:
         var i: i64 = 0;
         _ = c.JS_ToInt64Ext(ctx, &i, v);
         var buf: [24]u8 = undefined;
-        try out.appendSlice(allocator, std.fmt.bufPrint(&buf, "{d}", .{i}) catch unreachable);
+        try out.appendSlice(allocator, std.mem.print(&buf, "{d}", .{i}) catch unreachable);
     } else {
         var f: f64 = 0;
         _ = c.JS_ToFloat64(ctx, &f, v);
@@ -374,7 +373,7 @@ fn appendDefault(
         var i: i64 = 0;
         _ = c.JS_ToInt64Ext(ctx, &i, value);
         var buf: [24]u8 = undefined;
-        try out.appendSlice(allocator, std.fmt.bufPrint(&buf, "{d}", .{i}) catch unreachable);
+        try out.appendSlice(allocator, std.mem.print(&buf, "{d}", .{i}) catch unreachable);
     } else if (std.mem.eql(u8, field_type, "f32")) {
         var f: f64 = 0;
         _ = c.JS_ToFloat64(ctx, &f, value);
@@ -548,9 +547,9 @@ fn formatFailure(allocator: std.mem.Allocator, ctx: ?*c.Context, path: []const u
     }
 
     if (location) |loc| {
-        return try std.fmt.allocPrint(allocator, "labelle-declare-ts: {s}: {s}", .{ loc, text });
+        return try allocator.print("labelle-declare-ts: {s}: {s}", .{ loc, text });
     }
-    return try std.fmt.allocPrint(allocator, "labelle-declare-ts: {s}: {s}", .{ path, text });
+    return try allocator.print("labelle-declare-ts: {s}: {s}", .{ path, text });
 }
 
 /// Find "<path>:<line>" in a quickjs stack (frames read
@@ -558,7 +557,7 @@ fn formatFailure(allocator: std.mem.Allocator, ctx: ?*c.Context, path: []const u
 /// the path plus its trailing ":<digits>", or null when no frame matches.
 fn findLocation(stack: []const u8, path: []const u8) ?[]const u8 {
     var search_from: usize = 0;
-    while (std.mem.indexOfPos(u8, stack, search_from, path)) |at| {
+    while (std.mem.findPos(u8, stack, search_from, path)) |at| {
         const after = at + path.len;
         if (after < stack.len and stack[after] == ':') {
             var end = after + 1;

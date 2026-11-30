@@ -97,7 +97,7 @@ test "watcher overflow is lossless: a bulk save drains across polls" {
     // 20 scripts on disk, a 16-slot report buffer (the pump's own size).
     var namebuf: [32]u8 = undefined;
     for (0..20) |i| {
-        const name = try std.fmt.bufPrint(&namebuf, "f{d:0>2}.lua", .{i});
+        const name = try std.mem.print(&namebuf, "f{d:0>2}.lua", .{i});
         try tmp.dir.writeFile(io, .{ .sub_path = name, .data = "-- a" });
     }
     var w = watch.Watcher.init(io, tmp.dir, ".lua");
@@ -107,7 +107,7 @@ test "watcher overflow is lossless: a bulk save drains across polls" {
     // Bulk save/checkout: all 20 change at once. The surplus keeps its
     // stale baseline (no silent drop) and surfaces on the next poll.
     for (0..20) |i| {
-        const name = try std.fmt.bufPrint(&namebuf, "f{d:0>2}.lua", .{i});
+        const name = try std.mem.print(&namebuf, "f{d:0>2}.lua", .{i});
         try tmp.dir.writeFile(io, .{ .sub_path = name, .data = "-- bigger body v2" });
     }
     try expectEqual(@as(usize, 16), w.poll(&changes));
@@ -586,14 +586,14 @@ test "watchDir is idempotent per path: re-registering replaces, a new path adds"
     var path_buf: [512]u8 = undefined;
     const base_len = try tmp.dir.realPath(io, &path_buf);
     var scripts_buf: [600]u8 = undefined;
-    const scripts_path = try std.fmt.bufPrint(&scripts_buf, "{s}/scripts", .{path_buf[0..base_len]});
+    const scripts_path = try std.mem.print(&scripts_buf, "{s}/scripts", .{path_buf[0..base_len]});
     var pack_buf: [600]u8 = undefined;
-    const pack_path = try std.fmt.bufPrint(&pack_buf, "{s}/packs/sky/scripts", .{path_buf[0..base_len]});
+    const pack_path = try std.mem.print(&pack_buf, "{s}/packs/sky/scripts", .{path_buf[0..base_len]});
 
     // A trailing-slash + `/.` spelling of the SAME dir — canonicalizes
     // (realpath) to the same root, so the dedup catches it.
     var alias_buf: [640]u8 = undefined;
-    const scripts_alias = try std.fmt.bufPrint(&alias_buf, "{s}/./scripts/", .{path_buf[0..base_len]});
+    const scripts_alias = try std.mem.print(&alias_buf, "{s}/./scripts/", .{path_buf[0..base_len]});
 
     try scripting.hot_reload.watchDir(io, std.testing.allocator, scripts_path);
     try expectEqual(@as(usize, 1), scripting.hot_reload.watchedRootCount());
@@ -791,10 +791,10 @@ test "watchDirPrefixTooLong: an over-long namespace is refused, not truncated" {
     const io = std.testing.io;
     var tmp = std.testing.tmpDir(.{ .iterate = true });
     defer tmp.cleanup();
-    const long_prefix = "x" ** (scripting.hot_reload.max_name_prefix + 1);
+    const long_prefix: [scripting.hot_reload.max_name_prefix + 1]u8 = @splat('x');
     try std.testing.expectError(
         error.WatchDirPrefixTooLong,
-        scripting.hot_reload.watchOpenedDirNamed(io, std.testing.allocator, tmp.dir, long_prefix),
+        scripting.hot_reload.watchOpenedDirNamed(io, std.testing.allocator, tmp.dir, &long_prefix),
     );
     try expectEqual(@as(usize, 0), scripting.hot_reload.watchedRootCount());
 }

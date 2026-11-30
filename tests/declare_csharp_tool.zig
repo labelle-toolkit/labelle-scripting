@@ -45,14 +45,14 @@ test "drift pin: the compiled C# fixtures carry the golden's declarations verbat
     // golden stays the one source of truth across languages (the rust/crystal
     // drift-pin technique — containment tolerates each fixture's file header
     // comment).
-    if (std.mem.indexOf(u8, components_src, cross.csharp_components_source) == null) {
+    if (std.mem.find(u8, components_src, cross.csharp_components_source) == null) {
         std.debug.print(
             "the golden's csharp_components_source is not present verbatim in tools/declare-csharp/testdata/components.cs\n",
             .{},
         );
         return error.CsharpFixtureDrifted;
     }
-    if (std.mem.indexOf(u8, events_src, cross.csharp_events_source) == null) {
+    if (std.mem.find(u8, events_src, cross.csharp_events_source) == null) {
         std.debug.print(
             "the golden's csharp_events_source is not present verbatim in tools/declare-csharp/testdata/events.cs\n",
             .{},

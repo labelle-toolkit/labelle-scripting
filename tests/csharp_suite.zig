@@ -32,9 +32,30 @@ const mock = @import("mock_world.zig");
 const expect = std.testing.expect;
 const expectEqualStrings = std.testing.expectEqualStrings;
 
+/// Where build.zig's `dotnet build` step put the managed test assembly.
+/// The directory lives under the zig cache and is only known when that
+/// step runs, so it arrives as a build option rather than through the run
+/// step's environment.
+const assembly_dir: [:0]const u8 = @import("csharp_suite_options").assembly_dir ++ "";
+
+extern "c" fn setenv(name: [*:0]const u8, value: [*:0]const u8, overwrite: c_int) c_int;
+extern "c" fn _putenv_s(name: [*:0]const u8, value: [*:0]const u8) c_int;
+
+/// Point src/csharp/vm.zig at the test assembly through its documented
+/// `LABELLE_CS_ASSEMBLY_DIR` override. Idempotent; every test reaches it
+/// through `fresh()` before its first setup.
+fn exportAssemblyDir() void {
+    const rc = if (@import("builtin").target.os.tag == .windows)
+        _putenv_s("LABELLE_CS_ASSEMBLY_DIR", assembly_dir.ptr)
+    else
+        setenv("LABELLE_CS_ASSEMBLY_DIR", assembly_dir.ptr, 1);
+    if (rc != 0) @panic("csharp suite: could not export LABELLE_CS_ASSEMBLY_DIR");
+}
+
 /// Reset per-test state — Controller + registry + mock world. (The CoreCLR
 /// runtime itself is process-wide and stays booted; see the module doc.)
 fn fresh() void {
+    exportAssemblyDir();
     scripting.Controller.deinit();
     scripting.clearScripts();
     mock.reset();
@@ -130,7 +151,7 @@ test "csharp: console eval is refused for the compiled family" {
     try setup();
     const res = scripting.Controller.evalCommand("1 + 1");
     try expect(!res.ok);
-    try expect(std.mem.indexOf(u8, res.text, "compiled languages (csharp)") != null);
+    try expect(std.mem.find(u8, res.text, "compiled languages (csharp)") != null);
 }
 
 test "csharp bulk v1.3: packed codec round-trips typed views, JSON stays the fallback" {

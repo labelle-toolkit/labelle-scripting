@@ -139,16 +139,16 @@ test "dispatch contract (#3): explicit-tick-only, zero-arg deinit" {
                 "Controller.tick, double-ticking every scripted game — coordinate an " ++
                 "assembler release before adding one (see src/root.zig Controller doc)");
         const deinit_info = @typeInfo(@TypeOf(scripting.Controller.deinit)).@"fn";
-        if (deinit_info.params.len != 0)
+        if (deinit_info.param_types.len != 0)
             @compileError("dispatch contract (labelle-scripting#3): generated deinit " ++
                 "blocks select the ZERO-ARG arm by arity — changing Controller.deinit's " ++
                 "signature breaks every generated game; coordinate an assembler release");
         const tick_info = @typeInfo(@TypeOf(scripting.Controller.tick)).@"fn";
-        // params[1].type is null for anytype — that shape change must land
+        // param_types[1] is null for anytype — that shape change must land
         // on the coordination message too, not on a generic null unwrap.
-        if (tick_info.params.len != 2 or
-            tick_info.params[1].type == null or
-            tick_info.params[1].type.? != f32)
+        if (tick_info.param_types.len != 2 or
+            tick_info.param_types[1] == null or
+            tick_info.param_types[1].? != f32)
             @compileError("dispatch contract (labelle-scripting#3): the splice emits " ++
                 "Controller.tick(&g, scaled_dt) — the (anytype, f32) shape is frozen; " ++
                 "coordinate an assembler release before changing it");

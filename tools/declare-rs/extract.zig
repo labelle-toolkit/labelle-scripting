@@ -131,11 +131,11 @@ pub fn run(
     );
     for (inputs, 0..) |input, i| {
         var namebuf: [32]u8 = undefined;
-        const mod_name = std.fmt.bufPrint(&namebuf, "decl_{d:0>4}", .{i}) catch return error.OutOfMemory;
+        const mod_name = std.mem.print(&namebuf, "decl_{d:0>4}", .{i}) catch return error.OutOfMemory;
 
-        const file_name = std.fmt.allocPrint(allocator, "{s}.rs", .{mod_name}) catch return error.OutOfMemory;
+        const file_name = allocator.print("{s}.rs", .{mod_name}) catch return error.OutOfMemory;
         defer allocator.free(file_name);
-        const staged = std.fmt.allocPrint(allocator, "{s}{s}", .{ injected_prelude, input.source }) catch return error.OutOfMemory;
+        const staged = allocator.print("{s}{s}", .{ injected_prelude, input.source }) catch return error.OutOfMemory;
         defer allocator.free(staged);
         writeUnder(cwd, io, allocator, src_dir, file_name, staged) catch return error.ProbeStage;
 
@@ -160,10 +160,10 @@ pub fn run(
     const manifest_path = std.fs.path.join(allocator, &.{ probe_dir, "Cargo.toml" }) catch return error.OutOfMemory;
     defer allocator.free(manifest_path);
     const build_argv = [_][]const u8{
-        "cargo",         "build",
-        "--features",    "declare",
+        "cargo",           "build",
+        "--features",      "declare",
         "--manifest-path", manifest_path,
-        "--target-dir",  cache_dir,
+        "--target-dir",    cache_dir,
     };
     const build_res = std.process.run(allocator, io, .{ .argv = &build_argv }) catch return error.ProbeSpawn;
     defer allocator.free(build_res.stdout);
@@ -171,8 +171,7 @@ pub fn run(
     if (build_res.term != .exited or build_res.term.exited != 0) {
         // Surface cargo/rustc's own diagnostics — they carry the staged
         // decl_NNNN.rs:line location (the game file's content).
-        const msg = std.fmt.allocPrint(
-            allocator,
+        const msg = allocator.print(
             "labelle-declare-rs: cargo build failed:\n{s}",
             .{build_res.stderr},
         ) catch return error.OutOfMemory;
@@ -180,15 +179,14 @@ pub fn run(
     }
 
     // Run the built probe; its stdout is the schema JSON (+ println's newline).
-    const exe_name = "labelle-declare-probe" ++ if (@import("builtin").os.tag == .windows) ".exe" else "";
+    const exe_name = "labelle-declare-probe" ++ if (@import("builtin").target.os.tag == .windows) ".exe" else "";
     const probe_bin = std.fs.path.join(allocator, &.{ cache_dir, "debug", exe_name }) catch return error.OutOfMemory;
     defer allocator.free(probe_bin);
     const run_res = std.process.run(allocator, io, .{ .argv = &.{probe_bin} }) catch return error.ProbeSpawn;
     defer allocator.free(run_res.stdout);
     defer allocator.free(run_res.stderr);
     if (run_res.term != .exited or run_res.term.exited != 0) {
-        const msg = std.fmt.allocPrint(
-            allocator,
+        const msg = allocator.print(
             "labelle-declare-rs: probe run failed:\n{s}",
             .{run_res.stderr},
         ) catch return error.OutOfMemory;

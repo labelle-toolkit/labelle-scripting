@@ -113,7 +113,7 @@ const ASSEMBLY_BASENAME = "labelle_csharp_scripts";
 
 /// hostfxr's char_t: UTF-16 on Windows, UTF-8 everywhere else. Every path
 /// and name handed to the hosting API is this width.
-const is_windows = builtin.os.tag == .windows;
+const is_windows = builtin.target.os.tag == .windows;
 const char_t = if (is_windows) u16 else u8;
 
 /// hostfxr_delegate_type::hdt_load_assembly_and_get_function_pointer.
@@ -202,7 +202,7 @@ extern fn _NSGetExecutablePath(buf: [*]u8, bufsize: *u32) c_int;
 extern "c" fn readdir(dp: *std.c.DIR) ?*std.c.dirent;
 
 /// hostfxr's platform library filename.
-const HOSTFXR_LIB = switch (builtin.os.tag) {
+const HOSTFXR_LIB = switch (builtin.target.os.tag) {
     .windows => "hostfxr.dll",
     .macos => "libhostfxr.dylib",
     else => "libhostfxr.so",
@@ -306,16 +306,16 @@ fn exeDir(out: []u8) ?[]const u8 {
         if (n == 0 or n >= wbuf.len) return null;
         const len = std.unicode.utf16LeToUtf8(out, wbuf[0..n]) catch return null;
         full = out[0..len];
-    } else if (builtin.os.tag == .macos) {
+    } else if (builtin.target.os.tag == .macos) {
         var size: u32 = @intCast(out.len);
         if (_NSGetExecutablePath(out.ptr, &size) != 0) return null;
-        full = out[0..std.mem.indexOfScalar(u8, out, 0).?];
+        full = out[0..std.mem.findScalar(u8, out, 0).?];
     } else {
         const n = std.c.readlink("/proc/self/exe", out.ptr, out.len);
         if (n <= 0) return null;
         full = out[0..@intCast(n)];
     }
-    const slash = std.mem.lastIndexOfAny(u8, full, "/\\") orelse return null;
+    const slash = std.mem.findLastAny(u8, full, "/\\") orelse return null;
     return full[0..slash];
 }
 
@@ -335,7 +335,7 @@ fn assemblyDir(out: []u8) ?[]const u8 {
 /// The .NET install roots to probe for a framework-dependent runtime,
 /// after the app dir (self-contained) and `$DOTNET_ROOT`.
 fn defaultDotnetRoots() []const []const u8 {
-    return switch (builtin.os.tag) {
+    return switch (builtin.target.os.tag) {
         .windows => &.{ "C:\\Program Files\\dotnet", "C:\\Program Files (x86)\\dotnet" },
         .macos => &.{ "/usr/local/share/dotnet", "/opt/homebrew/share/dotnet" },
         else => &.{ "/usr/share/dotnet", "/usr/lib/dotnet", "/usr/lib64/dotnet", "/opt/dotnet" },
@@ -365,7 +365,7 @@ fn newestVersionDir(dir_utf8: []const u8, out: []u8) ?[]const u8 {
     var best_len: usize = 0;
     if (is_windows) {
         var pat_buf: [1200]u8 = undefined;
-        const pat_utf8 = std.fmt.bufPrint(&pat_buf, "{s}/*", .{dir_utf8}) catch return null;
+        const pat_utf8 = std.mem.print(&pat_buf, "{s}/*", .{dir_utf8}) catch return null;
         var pat_w: [2048]u16 = undefined;
         const pat = toCharZ(pat_utf8, &pat_w) catch return null;
         var data: win.WIN32_FIND_DATAW = undefined;
@@ -422,7 +422,7 @@ fn findHostfxr(asm_dir: []const u8, out: []u8) ?[]const u8 {
     // 1. Self-contained: hostfxr sits directly beside the assembly.
     {
         var b: [1200]u8 = undefined;
-        if (std.fmt.bufPrint(&b, "{s}/{s}", .{ asm_dir, HOSTFXR_LIB })) |cand| {
+        if (std.mem.print(&b, "{s}/{s}", .{ asm_dir, HOSTFXR_LIB })) |cand| {
             if (fileExists(cand) and cand.len <= out.len) {
                 @memcpy(out[0..cand.len], cand);
                 return out[0..cand.len];
@@ -443,11 +443,11 @@ fn findHostfxr(asm_dir: []const u8, out: []u8) ?[]const u8 {
     }
     for (roots_buf[0..n]) |root| {
         var fxr_buf: [1100]u8 = undefined;
-        const fxr_dir = std.fmt.bufPrint(&fxr_buf, "{s}/host/fxr", .{root}) catch continue;
+        const fxr_dir = std.mem.print(&fxr_buf, "{s}/host/fxr", .{root}) catch continue;
         var ver_buf: [128]u8 = undefined;
         const ver = newestVersionDir(fxr_dir, &ver_buf) orelse continue;
         var path_buf: [1300]u8 = undefined;
-        const cand = std.fmt.bufPrint(&path_buf, "{s}/{s}/{s}", .{ fxr_dir, ver, HOSTFXR_LIB }) catch continue;
+        const cand = std.mem.print(&path_buf, "{s}/{s}/{s}", .{ fxr_dir, ver, HOSTFXR_LIB }) catch continue;
         if (fileExists(cand) and cand.len <= out.len) {
             @memcpy(out[0..cand.len], cand);
             return out[0..cand.len];
@@ -573,14 +573,14 @@ fn boot() error{CsharpRuntimeInitFailed}!void {
 
     // <assembly-dir>/<basename>.dll and .runtimeconfig.json (UTF-8, then char_t).
     var dll_utf8_buf: [1280]u8 = undefined;
-    const dll_utf8 = std.fmt.bufPrint(&dll_utf8_buf, "{s}/{s}.dll", .{ asm_dir, ASSEMBLY_BASENAME }) catch
+    const dll_utf8 = std.mem.print(&dll_utf8_buf, "{s}/{s}.dll", .{ asm_dir, ASSEMBLY_BASENAME }) catch
         return bootFail("csharp: assembly path too long");
     if (!fileExists(dll_utf8))
         return bootFail("csharp: labelle_csharp_scripts.dll not found beside the assembly dir " ++
             "(build the C# project with `dotnet publish`)");
 
     var cfg_utf8_buf: [1280]u8 = undefined;
-    const cfg_utf8 = std.fmt.bufPrint(&cfg_utf8_buf, "{s}/{s}.runtimeconfig.json", .{ asm_dir, ASSEMBLY_BASENAME }) catch
+    const cfg_utf8 = std.mem.print(&cfg_utf8_buf, "{s}/{s}.runtimeconfig.json", .{ asm_dir, ASSEMBLY_BASENAME }) catch
         return bootFail("csharp: runtimeconfig path too long");
     if (!fileExists(cfg_utf8))
         return bootFail("csharp: runtimeconfig.json not found beside the assembly " ++

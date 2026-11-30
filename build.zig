@@ -191,6 +191,20 @@ const mruby_sources = [_][]const u8{
 ///                    C string literals instead of aliasing them.
 const mruby_defines = [_][]const u8{ "-DMRB_INT64", "-DMRB_NO_BOXING", "-DMRB_NO_DEFAULT_RO_DATA_P" };
 
+/// `mruby_defines` plus the one per-target diagnostic downgrade the
+/// vendored snapshot needs. On x86_64 mingw, mruby/throw.h selects
+/// `__builtin_setjmp`/`__builtin_longjmp` and hands them mingw's `jmp_buf`
+/// (an array of `_SETJMP_FLOAT128`) where the builtins take `void **`.
+/// Clang 21 (Zig 0.16) only warned about that; Clang 22 (Zig 0.17) made
+/// `-Wincompatible-pointer-types` an error by default, so every MRB_TRY /
+/// MRB_THROW site stops compiling. Keep it the warning it was rather than
+/// patch the upstream sources.
+const mruby_flags_mingw = mruby_defines ++ [_][]const u8{"-Wno-error=incompatible-pointer-types"};
+
+fn mrubyFlags(t: std.Target) []const []const u8 {
+    return if (t.os.tag == .windows and t.abi.isGnu()) &mruby_flags_mingw else &mruby_defines;
+}
+
 /// quickjs-ng v0.15.1 library sources — the exact `qjs_sources` list from
 /// upstream's CMakeLists.txt (quickjs-libc.c deliberately excluded: it is
 /// the os/std module layer for the qjs CLI; game scripts get the labelle
@@ -246,14 +260,14 @@ pub fn build(b: *std.Build) void {
     // scripts in). So the lazy fetch lives here, not under the language
     // gate: lua is fetched for every install; unselected it merely isn't
     // COMPILED into the plugin module.
-    const lua_dep_opt = b.lazyDependency("lua", .{});
+    const lua_dep_opt: ?*std.Build.Dependency = b.dependencyLazy("lua", .{}) catch null;
 
     // quickjs (the typescript sub-module's VM) is only COMPILED when
     // selected, but the fetch marking happens whenever configureLanguage's
     // .typescript arm runs — which the all-languages test loop below does
     // on every configure. In a consumer game only its chosen language's
     // module is built; the fetch is the whole cost of the others.
-    const quickjs_dep_opt = b.lazyDependency("quickjs", .{});
+    const quickjs_dep_opt: ?*std.Build.Dependency = b.dependencyLazy("quickjs", .{}) catch null;
 
     // The plugin module. The assembler requests plugin modules by the
     // convention name `labelle_<pluginname>`; plugin.labelle says
@@ -369,7 +383,7 @@ pub fn build(b: *std.Build) void {
     const declare_rs_mod = b.createModule(.{
         .root_source_file = b.path("tools/declare-rs/main.zig"),
         .target = b.graph.host,
-        .optimize = .Debug,
+        .optimize = .debug,
     });
     declare_rs_mod.addAnonymousImport("labelle_rs_src", .{
         .root_source_file = b.path("native/src/labelle.rs"),
@@ -404,7 +418,7 @@ pub fn build(b: *std.Build) void {
     const declare_crystal_mod = b.createModule(.{
         .root_source_file = b.path("tools/declare-crystal/main.zig"),
         .target = b.graph.host,
-        .optimize = .Debug,
+        .optimize = .debug,
     });
     declare_crystal_mod.addAnonymousImport("labelle_cr_src", .{
         .root_source_file = b.path("native-crystal/src/labelle.cr"),
@@ -436,7 +450,7 @@ pub fn build(b: *std.Build) void {
     const declare_csharp_mod = b.createModule(.{
         .root_source_file = b.path("tools/declare-csharp/main.zig"),
         .target = b.graph.host,
-        .optimize = .Debug,
+        .optimize = .debug,
     });
     declare_csharp_mod.addAnonymousImport("csharp_declare_src", .{
         .root_source_file = b.path("native-csharp/src/Declare.cs"),
@@ -467,12 +481,17 @@ pub fn build(b: *std.Build) void {
     // resolve only where the language module compiled lua in; module
     // analysis is lazy, so the ruby binary never touches it.
     const test_step = b.step("test", "Run all language suites against the mock host world");
-    inline for (@typeInfo(Language).@"enum".fields) |field| {
-        const lang: Language = @enumFromInt(field.value);
+    inline for (@typeInfo(Language).@"enum".field_names) |lang_name| {
+        const lang = @field(Language, lang_name);
         // Labeled runtime block, not `continue`: skipping an iteration on
         // a RUNTIME condition is comptime control flow inside an inline
         // for (compile error) — breaking out of a runtime block is not.
         wire: {
+            // The suites are this repo's own: a game that pulls the plugin
+            // in as a dependency can never reach them, so do not make its
+            // configure probe the host for dotnet/go/crystal (probes that
+            // also poison the configure cache, Zig 0.17).
+            if (!b.isRoot()) break :wire;
             if (lang == .crystal and crystalTriple(b, target.result) == null) {
                 // No crystal story for this target (Windows host, wasm
                 // cross, exotic arch): skip BOTH crystal test binaries
@@ -482,7 +501,7 @@ pub fn build(b: *std.Build) void {
                 break :wire;
             }
             if (lang == .csharp and (!isDesktop(target.result.os.tag) or
-                (b.findProgram(&.{"dotnet"}, &.{}) catch null) == null))
+                b.findProgram(.{ .names = &.{"dotnet"} }) == null))
             {
                 // C# scripting is CoreCLR-hosted (labelle-engine#743): its
                 // suite needs the .NET SDK to compile the managed test
@@ -493,7 +512,7 @@ pub fn build(b: *std.Build) void {
                 // with dotnet installed keep csharp covered.
                 break :wire;
             }
-            if (lang == .go and ((b.findProgram(&.{"go"}, &.{}) catch null) == null or
+            if (lang == .go and (b.findProgram(.{ .names = &.{"go"} }) == null or
                 target.result.os.tag == .windows))
             {
                 // Go scripting is a cgo c-archive (labelle-engine#746):
@@ -581,28 +600,26 @@ pub fn build(b: *std.Build) void {
             // (native/src/, recomposed by #[path] around tests/rust/game/'s
             // scenario scripts; see tests/rust/src/lib.rs). cargo builds it
             // with a persistent --target-dir under the zig cache so edits
-            // rebuild in cargo-incremental time; the Run step declares no
-            // outputs, so zig re-runs it every build and cargo's own
-            // staleness check (a few ms when clean) is the cache. `--locked`
+            // rebuild in cargo-incremental time; the Run step is marked
+            // `has_side_effects`, so zig re-runs it every build (into the
+            // same output directory — its name hashes the arguments only)
+            // and cargo's own staleness check (a few ms when clean) is the
+            // cache. `--locked`
             // pins the committed Cargo.lock (zero deps — no network, ever).
             // Local dev needs a rust toolchain (rustc ≥ 1.82), same as CI.
             if (lang == .rust) {
-                const rust_target_dir = b.cache_root.join(
-                    b.allocator,
-                    &.{"rust-suite-target"},
-                ) catch @panic("OOM");
                 const cargo = b.addSystemCommand(&.{
                     "cargo",     "build",
                     "--release", "--quiet",
                     "--locked",  "--manifest-path",
                 });
                 cargo.addFileArg(b.path("tests/rust/Cargo.toml"));
-                cargo.addArgs(&.{ "--target-dir", rust_target_dir });
-                tests.step.dependOn(&cargo.step);
-                tests_root_mod.addObjectFile(.{ .cwd_relative = b.fmt(
-                    "{s}/release/liblabelle_rust_scripts_test.a",
-                    .{rust_target_dir},
-                ) });
+                cargo.addArg("--target-dir");
+                const rust_target_dir = cargo.addOutputDirectoryArg2("rust-suite-target", .{});
+                cargo.has_side_effects = true;
+                tests_root_mod.addObjectFile(
+                    rust_target_dir.path(b, "release/liblabelle_rust_scripts_test.a"),
+                );
                 // panic = "unwind" (load-bearing — the glue's catch_unwind is
                 // under test) needs an unwinder at link time. macOS: libSystem
                 // carries it (link_libc). Linux-gnu: rustc links libgcc_s for
@@ -626,12 +643,9 @@ pub fn build(b: *std.Build) void {
                 // under the zig cache the tool uses as the cargo --target-dir,
                 // so a re-extract is warm. Host-targeted: the tool runs at build
                 // time on the dev/CI machine, whatever the game targets.
-                const declare_rs_cache = b.cache_root.join(
-                    b.allocator,
-                    &.{"rust-declare-target"},
-                ) catch @panic("OOM");
                 const run_tool = b.addRunArtifact(declare_rs_exe);
-                run_tool.addArgs(&.{ "--cache-dir", declare_rs_cache });
+                run_tool.addArg("--cache-dir");
+                _ = run_tool.addOutputDirectoryArg2("rust-declare-target", .{});
                 run_tool.addFileArg(b.path("tools/declare-rs/testdata/components.rs"));
                 run_tool.addFileArg(b.path("tools/declare-rs/testdata/events.rs"));
                 const tool_out = run_tool.captureStdOut(.{});
@@ -655,25 +669,24 @@ pub fn build(b: *std.Build) void {
             // object (crystal has no --no-main, so it carries a `main`), then
             // a localization pass demotes every symbol except the entry
             // points so nothing collides with the test binary's own `main`.
-            // Objects land under the zig cache; crystal's own source cache
-            // (CRYSTAL_CACHE_DIR) plays cargo's staleness-check role.
+            // Objects land under the zig cache; the crystal step is marked
+            // `has_side_effects` (re-run every build) and crystal's own
+            // source cache (CRYSTAL_CACHE_DIR) plays cargo's staleness-check
+            // role. The localization pass is an ordinary cached step keyed
+            // on the object crystal emitted.
             if (lang == .crystal) {
-                const crystal_cache = b.cache_root.join(
-                    b.allocator,
-                    &.{"crystal-suite-target"},
-                ) catch @panic("OOM");
-                b.cache_root.handle.createDirPath(b.graph.io, "crystal-suite-target") catch @panic("mkdir crystal-suite-target");
-                const obj_base = b.fmt("{s}/labelle_crystal_scripts_test", .{crystal_cache});
-                const obj_path = b.fmt("{s}.o", .{obj_base});
-                const lib_obj_path = b.fmt("{s}_lib.o", .{obj_base});
-
                 const crystal_build = b.addSystemCommand(&.{
                     "crystal",                         "build",
                     "--cross-compile",                 "--target",
                     crystalTriple(b, target.result).?,
                 });
                 crystal_build.addFileArg(b.path("tests/crystal/main.cr"));
-                crystal_build.addArgs(&.{ "-o", obj_base });
+                // `-o <base>` makes crystal write `<base>.o`: the declared
+                // output is the base name, the object is its sibling.
+                crystal_build.addArg("-o");
+                const obj_base = crystal_build.addOutputFileArg2("labelle_crystal_scripts_test", .{});
+                crystal_build.has_side_effects = true;
+                const obj_path = obj_base.dirname().path(b, "labelle_crystal_scripts_test.o");
 
                 // Localize `main` (and every other non-entry symbol): the
                 // per-OS tools differ but the semantics are identical — the
@@ -684,30 +697,29 @@ pub fn build(b: *std.Build) void {
                 // are used on purpose — the suite proving them sufficient
                 // is part of the coverage. The two files differ only in
                 // macOS's leading-underscore mangling.
-                const localize = switch (target.result.os.tag) {
+                const lib_obj_name = "labelle_crystal_scripts_test_lib.o";
+                const lib_obj_path = switch (target.result.os.tag) {
                     .macos => blk: {
-                        const step = b.addSystemCommand(&.{
-                            "ld",         "-r",
-                            obj_path,     "-o",
-                            lib_obj_path, "-exported_symbols_list",
-                        });
+                        const step = b.addSystemCommand(&.{ "ld", "-r" });
+                        step.addFileArg(obj_path);
+                        step.addArg("-o");
+                        const out = step.addOutputFileArg2(lib_obj_name, .{});
+                        step.addArg("-exported_symbols_list");
                         step.addFileArg(b.path("native-crystal/exported_symbols_macos.txt"));
-                        break :blk step;
+                        break :blk out;
                     },
                     .linux => blk: {
                         const step = b.addSystemCommand(&.{"objcopy"});
-                        step.addPrefixedFileArg(
-                            "--keep-global-symbols=",
+                        step.addFileArg2(
                             b.path("native-crystal/exported_symbols_linux.txt"),
+                            .{ .prefix = "--keep-global-symbols=" },
                         );
-                        step.addArgs(&.{ obj_path, lib_obj_path });
-                        break :blk step;
+                        step.addFileArg(obj_path);
+                        break :blk step.addOutputFileArg2(lib_obj_name, .{});
                     },
                     else => @panic("crystal language tests: unsupported host OS (desktop-only, macOS/linux)"),
                 };
-                localize.step.dependOn(&crystal_build.step);
-                tests.step.dependOn(&localize.step);
-                tests_root_mod.addObjectFile(.{ .cwd_relative = lib_obj_path });
+                tests_root_mod.addObjectFile(lib_obj_path);
 
                 // The search paths come from `crystal env
                 // CRYSTAL_LIBRARY_PATH` — a COLON-SEPARATED list
@@ -721,7 +733,10 @@ pub fn build(b: *std.Build) void {
                 // loudly then. Collected once: two binaries link the object
                 // (below).
                 var crystal_lib_dirs: std.ArrayList([]const u8) = .empty;
-                if (b.findProgram(&.{"crystal"}, &.{}) catch null) |crystal_exe| {
+                if (b.findProgram(.{ .names = &.{"crystal"} })) |crystal_exe| {
+                    // (findProgram already poisoned the configure cache;
+                    // this spawn reads the host's crystal config too.)
+                    b.graph.poisonCache();
                     const lib_path_raw = b.run(&.{ crystal_exe, "env", "CRYSTAL_LIBRARY_PATH" });
                     var lib_paths = crystal_lib_paths.iterate(lib_path_raw);
                     while (lib_paths.next()) |entry| {
@@ -744,12 +759,11 @@ pub fn build(b: *std.Build) void {
                         .{ .name = "labelle_scripting", .module = lang_mod },
                     },
                 });
-                boot_root_mod.addObjectFile(.{ .cwd_relative = lib_obj_path });
+                boot_root_mod.addObjectFile(lib_obj_path);
                 linkCrystalRuntime(boot_root_mod, target.result.os.tag, crystal_lib_dirs.items);
                 const boot_tests = b.addTest(.{
                     .root_module = boot_root_mod,
                 });
-                boot_tests.step.dependOn(&localize.step);
                 const run_boot_tests = b.addRunArtifact(boot_tests);
                 test_step.dependOn(&run_boot_tests.step);
 
@@ -771,12 +785,9 @@ pub fn build(b: *std.Build) void {
                 // the tool runs at build time on the dev/CI machine, whatever
                 // the game targets. Rides the crystal-present wiring (this
                 // block), so a crystal-less host never reaches it.
-                const declare_crystal_cache = b.cache_root.join(
-                    b.allocator,
-                    &.{"crystal-declare-target"},
-                ) catch @panic("OOM");
                 const run_crystal_tool = b.addRunArtifact(declare_crystal_exe);
-                run_crystal_tool.addArgs(&.{ "--cache-dir", declare_crystal_cache });
+                run_crystal_tool.addArg("--cache-dir");
+                _ = run_crystal_tool.addOutputDirectoryArg2("crystal-declare-target", .{});
                 run_crystal_tool.addFileArg(b.path("tools/declare-crystal/testdata/components.cr"));
                 run_crystal_tool.addFileArg(b.path("tools/declare-crystal/testdata/events.cr"));
                 const crystal_tool_out = run_crystal_tool.captureStdOut(.{});
@@ -805,32 +816,26 @@ pub fn build(b: *std.Build) void {
             // own prefixed symbols and self-initializes from a boot
             // constructor). The archive lands under the zig cache; go's
             // own build cache plays cargo's staleness-check role (the
-            // Run step declares no outputs, so zig re-runs it every
-            // build and a clean `go build` is milliseconds). Local dev
+            // Run step is marked `has_side_effects`, so zig re-runs it
+            // every build and a clean `go build` is milliseconds). Local dev
             // needs a go toolchain (go >= 1.21, cgo-enabled), same as CI.
             if (lang == .go) {
-                const go_cache = b.cache_root.join(
-                    b.allocator,
-                    &.{"go-suite-target"},
-                ) catch @panic("OOM");
-                // go build -o will NOT create intermediate dirs (unlike
-                // cargo's --target-dir) — make the output dir first, the
-                // crystal wiring's createDirPath precedent.
-                b.cache_root.handle.createDirPath(b.graph.io, "go-suite-target") catch @panic("mkdir go-suite-target");
-                // `-C tests/go` re-roots go's relative-path resolution at
-                // the module dir, so `-o` MUST be absolute or the archive
-                // lands under tests/go/ — pathFromRoot pins it to the real
-                // cache dir. The link-time reference stays the same
-                // (cwd_relative resolves against the build root, whose cwd
-                // is where the compile runs).
-                const archive_rel = b.fmt("{s}/liblabelle_go_scripts_test.a", .{go_cache});
-                const archive_abs = b.pathFromRoot(archive_rel);
                 const gobuild = b.addSystemCommand(&.{ "go", "build", "-C" });
                 // -C must be the first flag on the go command line.
-                gobuild.addDirectoryArg(b.path("tests/go"));
-                gobuild.addArgs(&.{ "-buildmode=c-archive", "-o", archive_abs, "." });
-                tests.step.dependOn(&gobuild.step);
-                tests_root_mod.addObjectFile(.{ .cwd_relative = archive_rel });
+                gobuild.addDirectoryArg2(b.path("tests/go"), .{});
+                // `-C tests/go` re-roots go's relative-path resolution at
+                // the module dir, so `-o` MUST be absolute or the archive
+                // lands under tests/go/. The declared output's directory
+                // is created by the build system (go build -o will NOT
+                // create intermediate dirs, unlike cargo's --target-dir).
+                gobuild.addArgs(&.{ "-buildmode=c-archive", "-o" });
+                const go_archive = gobuild.addOutputFileArg2(
+                    "liblabelle_go_scripts_test.a",
+                    .{ .make_absolute = true },
+                );
+                gobuild.addArg(".");
+                gobuild.has_side_effects = true;
+                tests_root_mod.addObjectFile(go_archive);
             }
 
             // The csharp binary's managed test assembly (labelle-engine
@@ -843,22 +848,28 @@ pub fn build(b: *std.Build) void {
             // a cache dir; the test binary is built `rdynamic` so its
             // mock-world contract exports are visible to the managed
             // assembly's [LibraryImport] resolver (GetMainProgramHandle),
-            // exactly as a shipped game host must export them. The run step
+            // exactly as a shipped game host must export them. The suite
             // points the VM at the built assembly via LABELLE_CS_ASSEMBLY_DIR
-            // (src/csharp/vm.zig's documented override). Local dev / CI need
+            // (src/csharp/vm.zig's documented override): the output
+            // directory is only known when the dotnet step runs (Zig 0.17
+            // resolves cache paths at make time), so it reaches the suite as
+            // the `csharp_suite_options` module's `assembly_dir` and
+            // tests/csharp_suite.zig exports it into its own environment
+            // before the first boot. Local dev / CI need
             // the .NET SDK on PATH (the wire-skip above gates it).
-            var csharp_out_dir: []const u8 = "";
             if (lang == .csharp) {
-                csharp_out_dir = b.cache_root.join(b.allocator, &.{"csharp-suite-out"}) catch @panic("OOM");
                 const dotnet = b.addSystemCommand(&.{
-                    "dotnet",       "build",
-                    "-c",           "Release",
-                    "--nologo",     "-v",
-                    "quiet",        "-o",
-                    csharp_out_dir,
+                    "dotnet",   "build",
+                    "-c",       "Release",
+                    "--nologo", "-v",
+                    "quiet",    "-o",
                 });
+                const csharp_out_dir = dotnet.addOutputDirectoryArg2("csharp-suite-out", .{});
                 dotnet.addFileArg(b.path("tests/csharp/LabelleScriptsTest.csproj"));
-                tests.step.dependOn(&dotnet.step);
+                dotnet.has_side_effects = true;
+                const csharp_suite_options = b.addOptions();
+                csharp_suite_options.addOptionPathDirectory("assembly_dir", csharp_out_dir);
+                tests_root_mod.addOptions("csharp_suite_options", csharp_suite_options);
                 // Export the mock-world contract symbols so the managed
                 // assembly can bind them against the host process.
                 tests.rdynamic = true;
@@ -881,12 +892,9 @@ pub fn build(b: *std.Build) void {
                 // on the dev/CI machine, whatever the game targets. Rides the
                 // dotnet-present wiring (this block), so a dotnet-less host never
                 // reaches it.
-                const declare_csharp_cache = b.cache_root.join(
-                    b.allocator,
-                    &.{"csharp-declare-target"},
-                ) catch @panic("OOM");
                 const run_csharp_tool = b.addRunArtifact(declare_csharp_exe);
-                run_csharp_tool.addArgs(&.{ "--cache-dir", declare_csharp_cache });
+                run_csharp_tool.addArg("--cache-dir");
+                _ = run_csharp_tool.addOutputDirectoryArg2("csharp-declare-target", .{});
                 run_csharp_tool.addFileArg(b.path("tools/declare-csharp/testdata/components.cs"));
                 run_csharp_tool.addFileArg(b.path("tools/declare-csharp/testdata/events.cs"));
                 const csharp_tool_out = run_csharp_tool.captureStdOut(.{});
@@ -902,7 +910,6 @@ pub fn build(b: *std.Build) void {
             }
 
             const run_tests = b.addRunArtifact(tests);
-            if (lang == .csharp) run_tests.setEnvironmentVariable("LABELLE_CS_ASSEMBLY_DIR", csharp_out_dir);
             test_step.dependOn(&run_tests.step);
         }
     }
@@ -915,7 +922,7 @@ pub fn build(b: *std.Build) void {
     // dedicated suite (tests/sandbox_root.zig). Lua-only: lua is the one
     // language whose sandbox is a profile switch — ruby/typescript are
     // sandboxed by construction and pin that in their NORMAL suites.
-    if (lua_dep_opt != null) {
+    if (b.isRoot() and lua_dep_opt != null) {
         const sandbox_lang_mod = b.createModule(.{
             .root_source_file = b.path("src/root.zig"),
             .target = target,
@@ -960,7 +967,7 @@ pub fn build(b: *std.Build) void {
         const declare_mod = b.createModule(.{
             .root_source_file = b.path("tools/declare/main.zig"),
             .target = b.graph.host,
-            .optimize = .Debug,
+            .optimize = .debug,
             .link_libc = true,
         });
         declare_mod.addIncludePath(lua_dep.path("src"));
@@ -993,18 +1000,18 @@ pub fn build(b: *std.Build) void {
         const declare_ruby_mod = b.createModule(.{
             .root_source_file = b.path("tools/declare-ruby/main.zig"),
             .target = b.graph.host,
-            .optimize = .Debug,
+            .optimize = .debug,
             .link_libc = true,
         });
         declare_ruby_mod.addIncludePath(b.path("vendor/mruby/include"));
         declare_ruby_mod.addCSourceFiles(.{
             .root = b.path("vendor/mruby"),
             .files = &mruby_sources,
-            .flags = &mruby_defines,
+            .flags = mrubyFlags(b.graph.host.result),
         });
         declare_ruby_mod.addCSourceFile(.{
             .file = b.path("src/ruby/shim.c"),
-            .flags = &mruby_defines,
+            .flags = mrubyFlags(b.graph.host.result),
         });
         const declare_ruby_exe = b.addExecutable(.{
             .name = "labelle-declare-ruby",
@@ -1033,7 +1040,7 @@ pub fn build(b: *std.Build) void {
         const declare_ts_mod = b.createModule(.{
             .root_source_file = b.path("tools/declare-ts/main.zig"),
             .target = b.graph.host,
-            .optimize = .Debug,
+            .optimize = .debug,
             .link_libc = true,
         });
         declare_ts_mod.addIncludePath(qjs_dep.path("."));
@@ -1101,14 +1108,15 @@ fn configureLanguage(
             // mrb_state internals — compiled together so every macro
             // expands against the same headers and defines.
             mod.addIncludePath(b.path("vendor/mruby/include"));
+            const mruby_flags = mrubyFlags(mod.resolved_target.?.result);
             mod.addCSourceFiles(.{
                 .root = b.path("vendor/mruby"),
                 .files = &mruby_sources,
-                .flags = &mruby_defines,
+                .flags = mruby_flags,
             });
             mod.addCSourceFile(.{
                 .file = b.path("src/ruby/shim.c"),
-                .flags = &mruby_defines,
+                .flags = mruby_flags,
             });
         },
         .typescript => if (quickjs_dep_opt) |qjs_dep| {
@@ -1196,7 +1204,7 @@ fn configureLanguage(
 /// binaries (main suite + boot suite).
 fn linkCrystalRuntime(mod: *std.Build.Module, os_tag: std.Target.Os.Tag, lib_dirs: []const []const u8) void {
     for (lib_dirs) |dir| {
-        mod.addLibraryPath(.{ .cwd_relative = dir });
+        mod.addLibraryPath(mod.owner.graph.cwdRelativePath(dir));
     }
     mod.linkSystemLibrary("gc", .{});
     mod.linkSystemLibrary("pcre2-8", .{});

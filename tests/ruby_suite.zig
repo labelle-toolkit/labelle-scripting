@@ -62,7 +62,7 @@ test "behavior script drives the mock world through init and five ticks" {
     // the script's Labelle.on handler sees each one during inbox dispatch.
     var buf: [32]u8 = undefined;
     for (1..6) |n| {
-        const payload = try std.fmt.bufPrint(&buf, "{{\"n\":{d}}}", .{n});
+        const payload = try std.mem.print(&buf, "{{\"n\":{d}}}", .{n});
         mock.hostEmit("tick_started", payload);
         scripting.Controller.tick(.{}, 1.0 / 60.0);
     }
@@ -496,7 +496,7 @@ test "event payloads larger than the initial scratch deliver intact; scratch set
     // right-sized, the real read consumes the entry whole. A truncation
     // or corruption trips the handler's raises (isolated + logged) and
     // the count below stalls.
-    const payload = "{\"data\":\"" ++ ("y" ** 5000) ++ "\"}";
+    const payload = "{\"data\":\"" ++ &@as([5000]u8, @splat('y')) ++ "\"}";
     mock.hostEmit("blob__event", payload);
     scripting.Controller.tick(.{}, 0.016);
     try expectComponent(1, "Blob", "{\"count\":1,\"len\":5000}");
@@ -751,7 +751,7 @@ test "zero-alloc steady state: into refills, FrameArray reuse, flat GC counters"
     // The measured window's component writes really happened (the loop
     // ran 10 rounds × 105 ticks against the live component).
     const hot = mock.componentJson(1, "Hot") orelse return error.TestExpectedComponent;
-    try expect(std.mem.indexOf(u8, hot, "\"count\":1050") != null);
+    try expect(std.mem.find(u8, hot, "\"count\":1050") != null);
 }
 
 test "FrameArray unit semantics" {
@@ -974,15 +974,15 @@ test "console eval errors carry class, message and backtrace; VM and tick surviv
 
     const err = scripting.Controller.evalCommand("raise \"console boom\"");
     try expect(!err.ok);
-    try expect(std.mem.indexOf(u8, err.text, "RuntimeError") != null);
-    try expect(std.mem.indexOf(u8, err.text, "console boom") != null);
-    try expect(std.mem.indexOf(u8, err.text, "console:1") != null);
+    try expect(std.mem.find(u8, err.text, "RuntimeError") != null);
+    try expect(std.mem.find(u8, err.text, "console boom") != null);
+    try expect(std.mem.find(u8, err.text, "console:1") != null);
 
     // Parse errors surface the same isolated way (capture_errors →
     // SyntaxError with the line prefix)...
     const bad = scripting.Controller.evalCommand("def (");
     try expect(!bad.ok);
-    try expect(std.mem.indexOf(u8, bad.text, "SyntaxError") != null);
+    try expect(std.mem.find(u8, bad.text, "SyntaxError") != null);
 
     // ...the VM survived: the next eval works...
     const again = scripting.Controller.evalCommand("1+1");
@@ -1544,10 +1544,10 @@ test "bulk v1.3: an unrepresentable packed value falls back to JSON end-to-end" 
     // the fallback. Order-assert instead of byte-assert: the encoder's
     // 1.0e30 rendering is not part of this pin.
     const json = mock.componentJson(1, "Stats") orelse return error.TestExpectedComponent;
-    const ia = std.mem.indexOf(u8, json, "\"alive\"") orelse return error.TestExpectedKey;
-    const ip = std.mem.indexOf(u8, json, "\"power\"") orelse return error.TestExpectedKey;
-    const isc = std.mem.indexOf(u8, json, "\"score\"") orelse return error.TestExpectedKey;
-    const isd = std.mem.indexOf(u8, json, "\"seed\"") orelse return error.TestExpectedKey;
+    const ia = std.mem.find(u8, json, "\"alive\"") orelse return error.TestExpectedKey;
+    const ip = std.mem.find(u8, json, "\"power\"") orelse return error.TestExpectedKey;
+    const isc = std.mem.find(u8, json, "\"score\"") orelse return error.TestExpectedKey;
+    const isd = std.mem.find(u8, json, "\"seed\"") orelse return error.TestExpectedKey;
     try expect(ia < ip and ip < isc and isc < isd);
 }
 
@@ -1665,8 +1665,8 @@ test "bulk v1.3: mock engine-parity — packed trailing bytes refuse, batch_set 
     );
     // Preflight means NOTHING was written — x/y keep their values.
     const bp = mock.componentJson(id2, "BatchPos") orelse return error.TestExpectedComponent;
-    try expect(std.mem.indexOf(u8, bp, "\"x\":1") != null);
-    try expect(std.mem.indexOf(u8, bp, "\"y\":2") != null);
+    try expect(std.mem.find(u8, bp, "\"x\":1") != null);
+    try expect(std.mem.find(u8, bp, "\"y\":2") != null);
 }
 
 test "bulk stage 2 (#45): ruby batch_set retrofits the non-finite refusal (parity with lua/ts)" {
@@ -1761,8 +1761,8 @@ test "bulk v1.3 (#45 review): overflow floats ride the f64 tag (no throw); non-p
     try expect(mock.logsContain("overflow set:true"));
     try expect(mock.logsContain("widget set:true"));
     const j = mock.componentJson(2, "Widget") orelse return error.TestExpectedComponent;
-    try expect(std.mem.indexOf(u8, j, "\"a\":0.1") != null);
-    try expect(std.mem.indexOf(u8, j, "\"n\":7") != null);
+    try expect(std.mem.find(u8, j, "\"a\":0.1") != null);
+    try expect(std.mem.find(u8, j, "\"n\":7") != null);
 }
 
 test "bulk stage 2 (#45): batch_set refuses finite elements beyond ±f32 max before any write" {
