@@ -590,13 +590,14 @@ fn componentSetFromImpl(ctx: ?*c.Context, argv: ?[*]const c.Value, argc: c_int) 
 /// fallback: coerced-int corruption is exactly what the refusal prevents.
 fn throwBatchIntRefused(ctx: ?*c.Context, names_json: []const u8) JsError {
     var buf: [512]u8 = undefined;
-    const msg: [:0]const u8 = std.fmt.bufPrintZ(
+    const msg: [:0]const u8 = std.mem.printSentinel(
         &buf,
         "labelle: batch refused for {s}: a named component has an int-typed " ++
             "field (i64/u64 cannot ride the f32 batch stream) — keep that " ++
             "component on per-entity get/set (the packed codec carries ints " ++
             "losslessly)",
         .{names_json},
+        0,
     ) catch "labelle: batch refused (message too long to format)";
     _ = c.JS_ThrowTypeError(ctx, "%s", msg.ptr);
     return error.JsError;
@@ -732,11 +733,12 @@ fn batchSetImpl(ctx: ?*c.Context, argv: ?[*]const c.Value, argc: c_int) JsError!
             defer c.JS_FreeValue(ctx, elem);
             if (!elem.isNumberTag()) {
                 var msg_buf: [128]u8 = undefined;
-                const msg: [:0]const u8 = std.fmt.bufPrintZ(
+                const msg: [:0]const u8 = std.mem.printSentinel(
                     &msg_buf,
                     "labelle: batch_set: array element {d} is not a number — the " ++
                         "f32 stream carries numbers only (nothing was written)",
                     .{i},
+                    0,
                 ) catch unreachable;
                 _ = c.JS_ThrowTypeError(ctx, "%s", msg.ptr);
                 return error.JsError;
@@ -750,12 +752,13 @@ fn batchSetImpl(ctx: ?*c.Context, argv: ?[*]const c.Value, argc: c_int) JsError!
             // retrofits the same binding-level check via #45.
             if (std.math.isNan(f) or std.math.isInf(f)) {
                 var msg_buf: [160]u8 = undefined;
-                const msg: [:0]const u8 = std.fmt.bufPrintZ(
+                const msg: [:0]const u8 = std.mem.printSentinel(
                     &msg_buf,
                     "labelle: batch_set: non-finite number at element {d} — the " ++
                         "f32 stream refuses NaN/Inf, the json_encode non-finite " ++
                         "policy (nothing was written)",
                     .{i},
+                    0,
                 ) catch unreachable;
                 _ = c.JS_ThrowTypeError(ctx, "%s", msg.ptr);
                 return error.JsError;
@@ -767,12 +770,13 @@ fn batchSetImpl(ctx: ?*c.Context, argv: ?[*]const c.Value, argc: c_int) JsError!
             // check above documents as refused.
             if (!std.math.isFinite(f32v)) {
                 var msg_buf: [192]u8 = undefined;
-                const msg: [:0]const u8 = std.fmt.bufPrintZ(
+                const msg: [:0]const u8 = std.mem.printSentinel(
                     &msg_buf,
                     "labelle: batch_set: element {d} overflows f32 range (a " ++
                         "finite value narrowed to inf) — the f32 stream refuses " ++
                         "values beyond ±f32 max (nothing was written)",
                     .{i},
+                    0,
                 ) catch unreachable;
                 _ = c.JS_ThrowTypeError(ctx, "%s", msg.ptr);
                 return error.JsError;
@@ -790,13 +794,14 @@ fn batchSetImpl(ctx: ?*c.Context, argv: ?[*]const c.Value, argc: c_int) JsError!
         if (rc == -2) return throwBatchIntRefused(ctx, names.s);
         if (rc != 0) {
             var msg_buf: [512]u8 = undefined;
-            const msg: [:0]const u8 = std.fmt.bufPrintZ(
+            const msg: [:0]const u8 = std.mem.printSentinel(
                 &msg_buf,
                 "labelle: batch_set refused for {s}: the entity set changed between " ++
                     "batch_get and batch_set (spawn/destroy between the paired calls " ++
                     "— the buffer was computed against a stale set; re-run batch_get " ++
                     "and recompute), or the names were malformed / the host not bound",
                 .{names.s},
+                0,
             ) catch "labelle: batch_set refused (message too long to format)";
             _ = c.JS_ThrowPlainError(ctx, "%s", msg.ptr);
             return error.JsError;
@@ -926,7 +931,7 @@ fn eventPollImpl(ctx: ?*c.Context) JsError!c.Value {
     const entry = buf[0..@min(n, io_scratch.cap)];
 
     // "<name> <json>" — name is the token before the first space.
-    const space = std.mem.indexOfScalar(u8, entry, ' ') orelse entry.len;
+    const space = std.mem.findScalar(u8, entry, ' ') orelse entry.len;
     const name = entry[0..space];
     const payload_text = std.mem.trim(u8, entry[@min(space + 1, entry.len)..], " ");
 

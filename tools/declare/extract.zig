@@ -151,8 +151,7 @@ pub fn runWithOptions(
 
         if (c.luaL_loadbufferx(L, input.source.ptr, input.source.len, chunkname, "t") != c.LUA_OK) {
             const msg = topError(L, &err_buf);
-            return .{ .failure = try std.fmt.allocPrint(
-                allocator,
+            return .{ .failure = try allocator.print(
                 "labelle-declare: {s}: {s}",
                 .{ input.path, msg },
             ) };
@@ -172,8 +171,7 @@ pub fn runWithOptions(
 
         if (c.lua_pcallk(L, 0, 0, 0, 0, null) != c.LUA_OK) {
             const msg = topError(L, &err_buf);
-            return .{ .failure = try std.fmt.allocPrint(
-                allocator,
+            return .{ .failure = try allocator.print(
                 "labelle-declare: {s}: {s}",
                 .{ input.path, msg },
             ) };

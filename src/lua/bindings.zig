@@ -256,7 +256,7 @@ fn rawComponentRemove(L: ?*c.State) callconv(.c) c_int {
 /// than failing to raise.
 fn raiseFmt(L: ?*c.State, comptime fmt: []const u8, args: anytype) noreturn {
     var buf: [512]u8 = undefined;
-    const msg = std.fmt.bufPrint(&buf, fmt, args) catch
+    const msg = std.mem.print(&buf, fmt, args) catch
         "labelle: batch refused (message too long to format)";
     _ = c.lua_pushlstring(L, msg.ptr, msg.len);
     _ = c.lua_error(L);

@@ -93,7 +93,7 @@ pub fn main(init: std.process.Init) !void {
         errdefer allocator.free(path);
         const source = std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(MAX_SCRIPT_BYTES)) catch |err| {
             var buf: [1024]u8 = undefined;
-            const msg = std.fmt.bufPrint(
+            const msg = std.mem.print(
                 &buf,
                 "labelle-declare-ruby: cannot read {s}: {s}\n",
                 .{ path, @errorName(err) },

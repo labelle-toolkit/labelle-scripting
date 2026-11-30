@@ -663,7 +663,7 @@ fn raiseFmt(
     args: anytype,
 ) noreturn {
     var buf: [512]u8 = undefined;
-    const msg: [:0]const u8 = std.fmt.bufPrintZ(&buf, fmt, args) catch
+    const msg: [:0]const u8 = std.mem.printSentinel(&buf, fmt, args, 0) catch
         "labelle: batch refused (message too long to format)";
     const cls_sym = c.mrb_intern(mrb, class.ptr, class.len);
     c.mrb_raise(mrb, c.mrb_exc_get_id(mrb, cls_sym), msg.ptr);
@@ -894,7 +894,7 @@ fn rawEventPoll(mrb: ?*c.State, self: c.Value) callconv(.c) c.Value {
     const entry = buf[0..@min(n, io_scratch.cap)];
 
     // "<name> <json>" — name is the token before the first space.
-    const space = std.mem.indexOfScalar(u8, entry, ' ') orelse entry.len;
+    const space = std.mem.findScalar(u8, entry, ' ') orelse entry.len;
     const name = entry[0..space];
     const payload_text = std.mem.trim(u8, entry[@min(space + 1, entry.len)..], " ");
 

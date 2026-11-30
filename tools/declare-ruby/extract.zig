@@ -610,7 +610,7 @@ fn harvestChannel(
 fn syntaxLineTail(msg: []const u8) ?[]const u8 {
     if (!std.mem.startsWith(u8, msg, "line ")) return null;
     const rest = msg[5..];
-    const colon = std.mem.indexOfScalar(u8, rest, ':') orelse return null;
+    const colon = std.mem.findScalar(u8, rest, ':') orelse return null;
     if (colon == 0) return null;
     for (rest[0..colon]) |ch| {
         if (!std.ascii.isDigit(ch)) return null;
@@ -662,8 +662,7 @@ fn formatFailure(allocator: std.mem.Allocator, mrb: ?*c.State, path: []const u8,
     }
 
     if (frame) |f| {
-        return try std.fmt.allocPrint(
-            allocator,
+        return try allocator.print(
             "labelle-declare-ruby: {s}: {s}: {s}: {s}",
             .{ path, f, class_name, msg_text },
         );
@@ -672,14 +671,12 @@ fn formatFailure(allocator: std.mem.Allocator, mrb: ?*c.State, path: []const u8,
         // Parser errors carry no backtrace; graft their line onto the
         // path so compile failures read "<path>:<line>: ..." like
         // everything else.
-        return try std.fmt.allocPrint(
-            allocator,
+        return try allocator.print(
             "labelle-declare-ruby: {s}: {s}:{s}",
             .{ path, path, tail },
         );
     }
-    return try std.fmt.allocPrint(
-        allocator,
+    return try allocator.print(
         "labelle-declare-ruby: {s}: {s}: {s}",
         .{ path, class_name, msg_text },
     );
