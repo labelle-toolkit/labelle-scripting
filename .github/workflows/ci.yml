@@ -191,11 +191,14 @@ jobs:
         with:
           version: 0.17.1
 
-      - name: Download the pinned labelle-assembler release binary
-        run: |
-          curl -fL -o labelle-assembler \
-            "https://github.com/labelle-toolkit/labelle-assembler/releases/download/${ASSEMBLER_VERSION}/labelle-assembler-linux-x86_64"
-          chmod +x labelle-assembler
+      # Verified against the release's SHA256SUMS before chmod (#64);
+      # the repo is checked out under labelle-scripting/, so the local
+      # action path carries that prefix.
+      - name: Download and verify the pinned labelle-assembler release binary
+        uses: ./labelle-scripting/.github/actions/fetch-labelle-assembler
+        with:
+          version: ${{ env.ASSEMBLER_VERSION }}
+          dest: labelle-assembler
 
       # Mirrors the assembler's scripting-smoke CI step (the Lua
       # end-to-end): generate → codegen greps → build (fingerprint dance)
@@ -541,11 +544,14 @@ jobs:
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Download the pinned labelle-assembler release binary
-        run: |
-          curl -fL -o labelle-assembler \
-            "https://github.com/labelle-toolkit/labelle-assembler/releases/download/${ASSEMBLER_VERSION}/labelle-assembler-linux-x86_64"
-          chmod +x labelle-assembler
+      # Verified against the release's SHA256SUMS before chmod (#64);
+      # the repo is checked out under labelle-scripting/, so the local
+      # action path carries that prefix.
+      - name: Download and verify the pinned labelle-assembler release binary
+        uses: ./labelle-scripting/.github/actions/fetch-labelle-assembler
+        with:
+          version: ${{ env.ASSEMBLER_VERSION }}
+          dest: labelle-assembler
 
       # Mirrors ruby-example's flow: generate → codegen greps → build
       # (fingerprint dance) → bounded headless run → ordered-transcript
@@ -937,11 +943,14 @@ jobs:
       - name: Assert objcopy present (the linux localization step)
         run: objcopy --version | head -1
 
-      - name: Download the pinned labelle-assembler release binary
-        run: |
-          curl -fL -o labelle-assembler \
-            "https://github.com/labelle-toolkit/labelle-assembler/releases/download/${ASSEMBLER_VERSION}/labelle-assembler-linux-x86_64"
-          chmod +x labelle-assembler
+      # Verified against the release's SHA256SUMS before chmod (#64);
+      # the repo is checked out under labelle-scripting/, so the local
+      # action path carries that prefix.
+      - name: Download and verify the pinned labelle-assembler release binary
+        uses: ./labelle-scripting/.github/actions/fetch-labelle-assembler
+        with:
+          version: ${{ env.ASSEMBLER_VERSION }}
+          dest: labelle-assembler
 
       # Mirrors rust-example's flow: generate → codegen greps → build
       # (fingerprint dance) → bounded headless run → ordered-transcript
@@ -1342,11 +1351,14 @@ jobs:
         with:
           go-version: "1.24"
 
-      - name: Download the pinned labelle-assembler release binary
-        run: |
-          curl -fL -o labelle-assembler \
-            "https://github.com/labelle-toolkit/labelle-assembler/releases/download/${ASSEMBLER_VERSION}/labelle-assembler-linux-x86_64"
-          chmod +x labelle-assembler
+      # Verified against the release's SHA256SUMS before chmod (#64);
+      # the repo is checked out under labelle-scripting/, so the local
+      # action path carries that prefix.
+      - name: Download and verify the pinned labelle-assembler release binary
+        uses: ./labelle-scripting/.github/actions/fetch-labelle-assembler
+        with:
+          version: ${{ env.ASSEMBLER_VERSION }}
+          dest: labelle-assembler
 
       # Mirrors rust-example's flow: generate → codegen greps → build
       # (fingerprint dance) → bounded headless run → ordered-transcript
@@ -1566,11 +1578,14 @@ jobs:
         with:
           dotnet-version: "7.0.x"
 
-      - name: Download the pinned labelle-assembler release binary
-        run: |
-          curl -fL -o labelle-assembler \
-            "https://github.com/labelle-toolkit/labelle-assembler/releases/download/${ASSEMBLER_VERSION}/labelle-assembler-linux-x86_64"
-          chmod +x labelle-assembler
+      # Verified against the release's SHA256SUMS before chmod (#64);
+      # the repo is checked out under labelle-scripting/, so the local
+      # action path carries that prefix.
+      - name: Download and verify the pinned labelle-assembler release binary
+        uses: ./labelle-scripting/.github/actions/fetch-labelle-assembler
+        with:
+          version: ${{ env.ASSEMBLER_VERSION }}
+          dest: labelle-assembler
 
       # Mirrors rust/crystal-example's flow: generate → declare + codegen greps
       # → build (fingerprint dance; `zig build` runs the plugin's dotnet-publish
@@ -1809,11 +1824,14 @@ jobs:
         with:
           version: 0.17.1
 
-      - name: Download the pinned labelle-assembler release binary
-        run: |
-          curl -fL -o labelle-assembler \
-            "https://github.com/labelle-toolkit/labelle-assembler/releases/download/${ASSEMBLER_VERSION}/labelle-assembler-linux-x86_64"
-          chmod +x labelle-assembler
+      # Verified against the release's SHA256SUMS before chmod (#64);
+      # the repo is checked out under labelle-scripting/, so the local
+      # action path carries that prefix.
+      - name: Download and verify the pinned labelle-assembler release binary
+        uses: ./labelle-scripting/.github/actions/fetch-labelle-assembler
+        with:
+          version: ${{ env.ASSEMBLER_VERSION }}
+          dest: labelle-assembler
 
       # Mirrors ruby-example's flow with the transpile-phase deltas:
       # generate (typecheck + emit) → d.ts + codegen greps → build
@@ -2249,11 +2267,14 @@ jobs:
         with:
           version: 0.17.1
 
-      - name: Download the pinned labelle-assembler release binary
-        run: |
-          curl -fL -o labelle-assembler \
-            "https://github.com/labelle-toolkit/labelle-assembler/releases/download/${ASSEMBLER_VERSION}/labelle-assembler-linux-x86_64"
-          chmod +x labelle-assembler
+      # Verified against the release's SHA256SUMS before chmod (#64);
+      # the repo is checked out under labelle-scripting/, so the local
+      # action path carries that prefix.
+      - name: Download and verify the pinned labelle-assembler release binary
+        uses: ./labelle-scripting/.github/actions/fetch-labelle-assembler
+        with:
+          version: ${{ env.ASSEMBLER_VERSION }}
+          dest: labelle-assembler
 
       # Mirrors ruby-example's flow: generate → codegen greps → build
       # (fingerprint dance) → bounded headless run → ordered-transcript

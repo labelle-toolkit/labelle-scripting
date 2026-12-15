@@ -1,0 +1,35 @@
+name: Fetch labelle-assembler
+description: >-
+  Download a pinned labelle-assembler release binary for linux-x86_64 and
+  verify it against that release's SHA256SUMS before it is made executable.
+  A missing manifest, or a manifest without this binary's line, fails.
+inputs:
+  version:
+    description: Release tag, e.g. v0.134.0 (must be >= v0.106.0, the first with SHA256SUMS)
+    required: true
+  dest:
+    description: Path to write the verified binary to
+    default: labelle-assembler
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        DEST: ${{ inputs.dest }}
+      run: |
+        set -euo pipefail
+        asset=labelle-assembler-linux-x86_64
+        base="https://github.com/labelle-toolkit/labelle-assembler/releases/download/${VERSION}"
+        work=$(mktemp -d)
+        curl -fsSL -o "$work/SHA256SUMS" "$base/SHA256SUMS"
+        curl -fsSL -o "$work/$asset" "$base/$asset"
+        line=$(grep " ${asset}\$" "$work/SHA256SUMS" || true)
+        if [ -z "$line" ]; then
+          echo "::error::SHA256SUMS of ${VERSION} has no line for ${asset}"
+          exit 1
+        fi
+        (cd "$work" && printf '%s\n' "$line" | sha256sum -c -)
+        mv "$work/$asset" "$DEST"
+        chmod +x "$DEST"
+        rm -rf "$work"
