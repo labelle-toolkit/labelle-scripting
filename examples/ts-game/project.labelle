@@ -72,12 +72,12 @@
     // Registry-resolved toolkit releases (this repo has no toolkit
     // siblings to pin — the one `local:` dep is the plugin itself, plus
     // the labelle-null sibling above).
-    .core_version = "1.26.0",
+    .core_version = "3.0.0",
     // 2.7.0 = the id-tagged batch floor (contract v1.4, labelle-scripting
     // #57 — the batch_id_row_prefix marker; v1.3 bulk-access was 2.6.0):
     // scripts/30_swarm.ts exercises labelle.batch, which now DEFAULTS to
     // the id-tagged variant and RAISES on pre-2.6.0 hosts by design (no
     // silent batch fallback).
-    .engine_version = "2.7.0",
-    .gfx_version = "1.28.1",
+    .engine_version = "5.2.0",
+    .gfx_version = "3.1.1",
 }
