@@ -165,7 +165,7 @@ jobs:
       # `Labelle.event`, satisfied here by the `local:../..` pin). The
       # other three example jobs pin the same release — one assembler
       # generates all four examples. Bump deliberately, never float.
-      ASSEMBLER_VERSION: v0.134.0
+      ASSEMBLER_VERSION: v0.137.0
     steps:
       # Checkout into a subdir so the example's sibling pins resolve:
       # examples/ruby-game/../../../labelle-null = $GITHUB_WORKSPACE/labelle-null.
@@ -516,7 +516,7 @@ jobs:
       # `.languages` declarations (labelle-engine#774) now set the
       # repo-wide v0.88.0 pin, the first release with the generic
       # `.languages` declare reader.)
-      ASSEMBLER_VERSION: v0.134.0
+      ASSEMBLER_VERSION: v0.137.0
     steps:
       # Checkout into a subdir so the example's sibling pins resolve:
       # examples/rust-game/../../../labelle-null = $GITHUB_WORKSPACE/labelle-null.
@@ -903,7 +903,7 @@ jobs:
       # `.languages` declarations (labelle-engine#774) now set the
       # repo-wide v0.88.0 pin, the first release with the generic
       # `.languages` declare reader.)
-      ASSEMBLER_VERSION: v0.134.0
+      ASSEMBLER_VERSION: v0.137.0
     steps:
       # Checkout into a subdir so the example's sibling pins resolve:
       # examples/crystal-game/../../../labelle-null = $GITHUB_WORKSPACE/labelle-null.
@@ -1319,7 +1319,7 @@ jobs:
       # `.languages` doc). So any release whose generic native path is
       # mature handles go with zero assembler changes; pinned at a recent
       # release to ride that maturity. Bump deliberately, never float.
-      ASSEMBLER_VERSION: v0.134.0
+      ASSEMBLER_VERSION: v0.137.0
     steps:
       # Checkout into a subdir so the example's sibling pins resolve:
       # examples/go-game/../../../labelle-null = $GITHUB_WORKSPACE/labelle-null.
@@ -1547,7 +1547,7 @@ jobs:
       # `.language_builds` step), but pinning the release that also emits the
       # dev project keeps the example demonstrating the full VS-project
       # workflow. Bump deliberately, never float.
-      ASSEMBLER_VERSION: v0.134.0
+      ASSEMBLER_VERSION: v0.137.0
     steps:
       # Checkout into a subdir so the example's sibling pins resolve:
       # examples/csharp-game/../../../labelle-null = $GITHUB_WORKSPACE/labelle-null.
@@ -1802,7 +1802,7 @@ jobs:
       # so this game DECLARES its components + events in typescript. Older
       # releases hard-fail on a `components/*.ts` (the pre-#773 gate). Bump
       # deliberately, never float.
-      ASSEMBLER_VERSION: v0.134.0
+      ASSEMBLER_VERSION: v0.137.0
     steps:
       # Checkout into a subdir so the example's sibling pins resolve:
       # examples/ts-game/../../../labelle-null = $GITHUB_WORKSPACE/labelle-null.
@@ -2245,7 +2245,7 @@ jobs:
       # ruby/rust/crystal jobs' repo-wide pin (lua's own floor is far
       # older: it is the original declare language). Bump deliberately,
       # never float.
-      ASSEMBLER_VERSION: v0.134.0
+      ASSEMBLER_VERSION: v0.137.0
     steps:
       # Checkout into a subdir so the example's sibling pins resolve:
       # examples/lua-game/../../../labelle-null = $GITHUB_WORKSPACE/labelle-null.

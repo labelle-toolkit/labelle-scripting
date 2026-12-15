@@ -71,9 +71,10 @@
     // the assembler package was a STALE tag — the cli/labelle version, not
     // an assembler tag; it 404'd on fetch — so this example has pinned it
     // ever since.) Keep it in step with ci.yml's go job.
-    .assembler_version = "0.134.0",
+    .assembler_version = "0.137.0",
     // The cli/labelle version (the 5.x train — distinct from the
     // assembler's 0.x train above), pinned for reproducibility. 5.3.0 is
-    // the CLI that assembler v0.134.0 stamps into a fresh scaffold.
+    // the CLI that assembler v0.137.0 stamps into a fresh scaffold
+    // (unchanged since v0.134.0).
     .labelle_version = "5.3.0",
 }
