@@ -962,6 +962,10 @@ jobs:
           # below masks a failed generate with exit 0.
           set -o pipefail
 
+          # need <literal> <file>: fixed-string codegen assertion that names
+          # what it was looking for (and where) when it is missing.
+          need() { grep -qF -- "$1" "$2" || { echo "E: expected in $2: $1"; exit 1; }; }
+
           # Fresh HOME for the whole flow: the assembler keeps its package
           # cache under ~/.labelle — never let a runner's (or, when run
           # locally, a developer's) real one leak into the run. Unlike
@@ -1014,21 +1018,21 @@ jobs:
           # u64 id default 0). Extracted by labelle-declare-crystal at generate:
           # NOTHING embeds (the registerScript-absent assertion below), only
           # the SCHEMA travels — the native-family distinction from ruby.
-          grep -qF 'pub const Hunger' .labelle/null_desktop/scripting_components.zig
-          grep -qF 'level: f32 = 1,' .labelle/null_desktop/scripting_components.zig
-          grep -qF 'starving: bool = false,' .labelle/null_desktop/scripting_components.zig
-          grep -qF 'pub const Worker' .labelle/null_desktop/scripting_components.zig
-          grep -qF 'pub const HungerFeed' .labelle/null_desktop/scripting_events.zig
-          grep -qF 'amount: f32 = 0.5,' .labelle/null_desktop/scripting_events.zig
-          grep -qF 'entity: u64 = 0,' .labelle/null_desktop/scripting_events.zig
+          need 'pub const Hunger' .labelle/null_desktop/scripting_components.zig
+          need 'level: f32 = 1,' .labelle/null_desktop/scripting_components.zig
+          need 'starving: bool = false,' .labelle/null_desktop/scripting_components.zig
+          need 'pub const Worker' .labelle/null_desktop/scripting_components.zig
+          need 'pub const HungerFeed' .labelle/null_desktop/scripting_events.zig
+          need 'amount: f32 = 0.5,' .labelle/null_desktop/scripting_events.zig
+          need 'entity: u64 = 0,' .labelle/null_desktop/scripting_events.zig
           # The declared components wired into the game's component registry —
           # scenes/saves/typed queries reach them like any components/*.zig.
-          grep -qF '.Hunger = @import("scripting_components.zig").Hunger,' .labelle/null_desktop/main.zig
-          grep -qF '.Worker = @import("scripting_components.zig").Worker,' .labelle/null_desktop/main.zig
+          need '.Hunger = @import("scripting_components.zig").Hunger,' .labelle/null_desktop/main.zig
+          need '.Worker = @import("scripting_components.zig").Worker,' .labelle/null_desktop/main.zig
           # The declared EVENT's union row — byte-for-byte the shape the
           # former events/hunger__feed.zig produced, so the bus, the sidecars
           # and the native hook consume it unchanged.
-          grep -qF 'hunger__feed: @import("scripting_events.zig").HungerFeed,' .labelle/null_desktop/main.zig
+          need 'hunger__feed: @import("scripting_events.zig").HungerFeed,' .labelle/null_desktop/main.zig
           # Purity inventory (labelle-engine#772's mandate: every shipped
           # language can go 100% selected-language): the ONLY authored .zig
           # in this example is the OPTIONAL native escape hatch. If a new
@@ -1062,35 +1066,35 @@ jobs:
           fi
           # Splice (family-shared): the generated flag half of the
           # templates' double-gate.
-          grep -qF 'const scripting_enabled = true;' $M
+          need 'const scripting_enabled = true;' $M
           # labelle-null template: the bind touchpoint (proves the sibling
           # checkout — not the stale v0.3.0 release — was staged).
-          grep -qF 'engine.script_contract.bind(&g);' $M
+          need 'engine.script_contract.bind(&g);' $M
           # Splice: the Controller tick that drives inbox dispatch +
           # every script's update(dt) through the glue.
-          grep -qF 'scripting.Controller.tick(&g, scaled_dt);' $M
+          need 'scripting.Controller.tick(&g, scaled_dt);' $M
           # Splice: the event tap between plugin ticks and dispatchEvents.
-          grep -qF 'engine.script_contract.drainEvents(&g);' $M
+          need 'engine.script_contract.drainEvents(&g);' $M
           # Game-root hooks scan: the native hunger__feed subscriber
           # (hooks/feed_watcher.zig) folded into the GameHooks receiver
           # tuple — the Zig half of the cross-layer events interop.
-          grep -qF 'feed_u_watcher.FeedWatcher' $M
+          need 'feed_u_watcher.FeedWatcher' $M
           # Build wiring: the plugin's -Dlanguage option selects the
           # crystal dispatcher (src/crystal/vm.zig — no VM compiled in).
-          grep -qF '.language = .crystal' $B
+          need '.language = .crystal' $B
           # Build wiring (.language_builds → #586 steps): the emitted
           # crystal-build argv, verbatim through the declared prefix (the
           # {crystal_target} placeholder becomes the emitted
           # plugin_build_crystal_target const; the main.cr path is a
           # generate-time absolute literal).
-          grep -qF 'const plugin_build_crystal_target: []const u8 = switch (target.result.os.tag) {' $B
-          grep -qF 'b.addSystemCommand(&.{ "crystal", "build", "--release", "--cross-compile", "--target", plugin_build_crystal_target' $B
+          need 'const plugin_build_crystal_target: []const u8 = switch (target.result.os.tag) {' $B
+          need 'b.addSystemCommand(&.{ "crystal", "build", "--release", "--cross-compile", "--target", plugin_build_crystal_target' $B
           # Build wiring, the `.os` selection golden: a linux generate
           # emits ONLY the objcopy localization (chained onto the build
           # step) — the macOS ld step must be absent.
-          grep -qF '"objcopy"' $B
-          grep -qF -- '--keep-global-symbols=' $B
-          grep -qF 'exported_symbols_linux.txt' $B
+          need '"objcopy"' $B
+          need '--keep-global-symbols=' $B
+          need 'exported_symbols_linux.txt' $B
           if grep -q 'exported_symbols_macos' $B; then
             echo "E: macOS localization step emitted by a linux generate (.os selection broke)"
             exit 1
@@ -1098,21 +1102,21 @@ jobs:
           # Build wiring: the localized-object artifact (step index 1 —
           # the OS filter kept build + ONE localization) and its link
           # onto the game binary.
-          grep -qF 'const plugin_scripting_build_artifact_1 = b.path("plugin-build/scripting/labelle_crystal_scripts_lib.o");' $B
-          grep -qF 'exe.root_module.addObjectFile(plugin_scripting_build_artifact_1);' $B
+          need 'const plugin_scripting_build_artifact_1 = b.path("plugin-build/scripting/labelle_crystal_scripts_lib.o");' $B
+          need 'exe.root_module.addObjectFile(plugin_scripting_build_artifact_1);' $B
           # Build wiring: the declared per-OS system libs (the crystal
           # runtime's final-link needs — gcc_s is the unwinder crystal
           # begin/rescue rides).
-          grep -qF 'exe.root_module.linkSystemLibrary("gc", .{});' $B
-          grep -qF 'exe.root_module.linkSystemLibrary("gcc_s", .{});' $B
+          need 'exe.root_module.linkSystemLibrary("gc", .{});' $B
+          need 'exe.root_module.linkSystemLibrary("gcc_s", .{});' $B
           # Build wiring: the {crystal_env:CRYSTAL_LIBRARY_PATH}-derived
           # search paths, resolved at generate — every entry of the
           # colon-split value must have landed as one addLibraryPath
           # (this runner's crystal prints its lib dir first; a
           # whole-value un-split regression would mangle it).
-          grep -qF 'exe.root_module.addLibraryPath(.{ .cwd_relative = ' $B
+          need 'exe.root_module.addLibraryPath(b.graph.cwdRelativePath(' $B
           LIBDIR=$(crystal env CRYSTAL_LIBRARY_PATH | cut -d: -f1)
-          grep -qF "$LIBDIR" $B
+          need "$LIBDIR" $B
           # Staging is a LIVE LINK, not a copy (deps are shared across
           # targets — .labelle/deps/): the game's scripts/ IS the staged
           # package's game module (module root scripts/game.cr — the
@@ -1120,7 +1124,7 @@ jobs:
           # `zig build` without a re-generate. One symlink test + one
           # read-through beats a second full build.
           STAGED=.labelle/deps/labelle-scripting/native-crystal/src/game
-          test -L "$STAGED"
+          test -L "$STAGED" || { echo "E: $STAGED is not a symlink"; exit 1; }
           cmp scripts/game.cr "$STAGED/game.cr"
 
           cd .labelle/null_desktop
