@@ -58,24 +58,22 @@
     // Registry-resolved toolkit releases (this repo has no toolkit
     // siblings to pin — the one `local:` dep is the plugin itself, plus
     // the labelle-null sibling above).
-    .core_version = "1.26.0",
+    .core_version = "3.0.0",
     // >= 2.7.0: keeps this example on the same engine floor as the
     // rust/crystal examples (the id-tagged batch the plugin's go batch
     // tier now defaults to — labelle-scripting#57 — resolves through the
     // always-present shims, but pinning the 2.7.0 marker floor keeps the
     // four native examples on one engine).
-    .engine_version = "2.7.0",
-    .gfx_version = "1.28.1",
-    // Pin the assembler SOURCE package explicitly (the rust/crystal/csharp
-    // examples don't need to — they ride v0.88.0, whose scaffold default
-    // for the assembler package resolves to itself). v0.94.0's baked-in
-    // scaffold default for the assembler package is a STALE tag (1.57.0 —
-    // the cli/labelle version, not an assembler tag; it 404s on fetch), so
-    // this example — the only one on v0.94.0, to test the latest generic
-    // native path — pins it to the real 0.94.0 tag. Without this the
-    // `labelle install` step fails before generate ever runs.
-    .assembler_version = "0.94.0",
-    // The cli/labelle version (the 1.x train — distinct from the
-    // assembler's 0.x train above), pinned for reproducibility.
-    .labelle_version = "1.58.0",
+    .engine_version = "5.2.0",
+    .gfx_version = "3.1.1",
+    // Pin the assembler SOURCE package explicitly, to the same tag as the
+    // CI job's ASSEMBLER_VERSION. (v0.94.0's baked-in scaffold default for
+    // the assembler package was a STALE tag — the cli/labelle version, not
+    // an assembler tag; it 404'd on fetch — so this example has pinned it
+    // ever since.) Keep it in step with ci.yml's go job.
+    .assembler_version = "0.134.0",
+    // The cli/labelle version (the 5.x train — distinct from the
+    // assembler's 0.x train above), pinned for reproducibility. 5.3.0 is
+    // the CLI that assembler v0.134.0 stamps into a fresh scaffold.
+    .labelle_version = "5.3.0",
 }

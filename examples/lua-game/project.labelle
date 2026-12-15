@@ -55,7 +55,7 @@
     // scripts/10_swarm.lua exercises labelle.batch, which now DEFAULTS to
     // the id-tagged variant and RAISES on pre-2.6.0 hosts by design (no
     // silent batch fallback).
-    .core_version = "1.26.0",
-    .engine_version = "2.7.0",
-    .gfx_version = "1.28.1",
+    .core_version = "3.0.0",
+    .engine_version = "5.2.0",
+    .gfx_version = "3.1.1",
 }
